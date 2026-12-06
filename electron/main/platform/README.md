@@ -1,7 +1,9 @@
 # Platform adapters
 
-- `linux-environment.ts` — Detects Linux display sessions and resolves the current Hyprland
-  socket without trusting renderer input.
+- `clipboard.ts` — Shared clipboard snapshot/restore, delay, and Hyprland-vs-native copy/paste
+  shortcut dispatch used by `text-injector.ts` and `translation/translator.ts`.
+- `linux-environment.ts` — Detects Linux display sessions and resolves Hyprland sockets and XDG
+  config paths without trusting renderer input.
 - `hyprland-hotkeys.ts` — Converts Voice Key accelerators into managed Hyprland Lua bindings
   and provides pure helpers for updating the managed block.
 - `hyprland-integration.ts` — Owns Omarchy/Hyprland socket2 events, reversible user binding

@@ -35,7 +35,6 @@ async function request(payload: unknown, sender = mocks.recorder): Promise<void>
 beforeEach(() => {
   vi.clearAllMocks()
   initSessionHandlers({
-    handleStartRecording: vi.fn(),
     handleStopRecording: mocks.stop,
     handleAudioChunk: vi.fn(),
     handleStreamingAudioFrame: vi.fn(),

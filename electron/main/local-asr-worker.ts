@@ -19,7 +19,6 @@ type LocalASRRunResult = { stdout: string; stderr: string }
 type WorkerCommand =
   | { id: number; command: 'transcribe'; audioFilePath: string; modelDir: string }
   | { id: number; command: 'verify'; modelDir: string }
-  | { id: number; command: 'release' }
 
 type OfflineStream = {
   acceptWaveform(sampleRate: number, samples: Float32Array): void
@@ -117,12 +116,6 @@ function getErrorMessage(error: unknown): string {
 
 port.on('message', (message: WorkerCommand) => {
   try {
-    if (message.command === 'release') {
-      releaseCachedRecognizer()
-      port.postMessage({ id: message.id, ok: true })
-      return
-    }
-
     if (message.command === 'verify') {
       verifyModel(message.modelDir)
       port.postMessage({ id: message.id, ok: true })

@@ -1,22 +1,20 @@
 import { app } from 'electron'
-import fs from 'fs'
+import fs from 'node:fs'
 import path from 'node:path'
 import { LOW_VOLUME_GAIN_DB } from '../../shared/constants'
-import {
-  type ASRConfig,
-  type AudioChunkPayload,
-  type StreamingAudioEndPayload,
-  type StreamingAudioFramePayload,
+import type {
+  AudioChunkPayload,
+  StreamingAudioEndPayload,
+  StreamingAudioFramePayload,
 } from '../../shared/types'
-import { t } from '../i18n'
+import { transcribeLocalAudio } from '../asr-provider'
 import { historyManager } from '../history-manager'
+import { t } from '../i18n'
 import { showNotification } from '../notification'
-import type { ASRProvider } from '../asr-provider'
 import type { TextRefiner } from '../refine'
-import { textInjector } from '../text-injector'
 import { finishStreamingASRSession, pushStreamingAudioFrame } from '../streaming-asr-manager'
+import { textInjector } from '../text-injector'
 import { hideOverlay, showOverlay, updateOverlay } from '../window/overlay'
-import { mergeTranscriptSegments } from '../streaming-asr-text'
 import { convertToWAV } from './converter'
 import {
   clearSession,
@@ -26,26 +24,17 @@ import {
 } from './session-manager'
 
 type ProcessorDeps = {
-  getAsrProvider: () => ASRProvider | null
-  getASRConfig: () => ASRConfig
-  initializeASRProvider: () => void
   getRefineService?: () => TextRefiner | null
 }
 
-type ChunkSessionState = {
-  sessionId: string
+type ActiveClassicJob = {
   controller: AbortController
-  resultsByIndex: Map<number, string>
-  pendingCount: number
-  finalChunkSeen: boolean
-  finalChunkIndex: number | null
   tempFiles: Set<string>
-  failed: boolean
-  finalized: boolean
+  aborted: boolean
 }
 
-let deps: ProcessorDeps
-const chunkSessions = new Map<string, ChunkSessionState>()
+let deps: ProcessorDeps = {}
+const classicJobs = new Map<string, ActiveClassicJob>()
 const streamingFinalMarkers = new Set<string>()
 let historySaveWarningShown = false
 
@@ -55,38 +44,28 @@ export function initProcessor(dependencies: ProcessorDeps): void {
 }
 
 export async function handleAudioChunk(payload: AudioChunkPayload): Promise<void> {
-  if (!isSessionUsable(payload.sessionId) || chunkSessions.has(payload.sessionId)) return
-  const sessionState = getOrCreateChunkSession(payload.sessionId)
+  const { sessionId } = payload
+  if (!isSessionUsable(sessionId) || classicJobs.has(sessionId)) return
 
-  if (sessionState.failed || sessionState.finalized) {
-    console.log(
-      `[Audio:Processor] Ignoring chunk ${payload.chunkIndex} for completed/failed session ${payload.sessionId}`,
-    )
-    return
+  const job: ActiveClassicJob = {
+    controller: new AbortController(),
+    tempFiles: new Set(),
+    aborted: false,
   }
-
-  sessionState.pendingCount += 1
-  if (payload.isFinal) {
-    sessionState.finalChunkSeen = true
-    sessionState.finalChunkIndex = payload.chunkIndex
-  }
+  classicJobs.set(sessionId, job)
 
   try {
-    await processChunk(payload, sessionState)
+    const rawText = await transcribeClassicChunk(payload, job)
+    if (job.aborted || !isSessionUsable(sessionId)) return
+    await finalizeTranscription(sessionId, rawText)
   } catch (error) {
-    failSession(payload.sessionId, sessionState, error)
-  } finally {
-    sessionState.pendingCount = Math.max(0, sessionState.pendingCount - 1)
-
-    if (!sessionState.failed) {
-      try {
-        await finalizeSessionIfReady(sessionState)
-      } catch (error) {
-        failSession(payload.sessionId, sessionState, error)
-      }
+    if (!job.aborted) {
+      job.aborted = true
+      failActiveSession(sessionId, error)
     }
-
-    releaseChunkSessionIfPossible(sessionState)
+  } finally {
+    cleanupTempFiles(job)
+    classicJobs.delete(sessionId)
   }
 }
 
@@ -104,145 +83,55 @@ export async function handleStreamingAudioEnd(payload: StreamingAudioEndPayload)
     const rawText = await finishStreamingASRSession(payload.sessionId, payload.sequence)
     await finalizeTranscription(payload.sessionId, rawText)
   } catch (error) {
-    failStreamingSession(payload.sessionId, error)
+    failActiveSession(payload.sessionId, error)
   } finally {
     streamingFinalMarkers.delete(payload.sessionId)
   }
 }
 
-function getOrCreateChunkSession(sessionId: string): ChunkSessionState {
-  const existing = chunkSessions.get(sessionId)
-  if (existing) return existing
-
-  const sessionState: ChunkSessionState = {
-    sessionId,
-    controller: new AbortController(),
-    resultsByIndex: new Map(),
-    pendingCount: 0,
-    finalChunkSeen: false,
-    finalChunkIndex: null,
-    tempFiles: new Set(),
-    failed: false,
-    finalized: false,
-  }
-  chunkSessions.set(sessionId, sessionState)
-  return sessionState
-}
-
-async function processChunk(
+async function transcribeClassicChunk(
   payload: AudioChunkPayload,
-  sessionState: ChunkSessionState,
-): Promise<void> {
-  if (!isSessionUsable(payload.sessionId)) {
-    console.log(
-      `[Audio:Processor] Session ${payload.sessionId} is inactive, skipping chunk ${payload.chunkIndex}`,
-    )
-    return
-  }
-
-  // Empty chunks are placeholder markers from the renderer (e.g. recorder
-  // produced no data before a final stop); record an empty transcript so the
-  // session can still finalize instead of waiting forever.
+  job: ActiveClassicJob,
+): Promise<string> {
   if (payload.buffer.byteLength === 0) {
-    console.warn(
-      `[Audio:Processor] Chunk ${payload.chunkIndex} for ${payload.sessionId} is empty, recording empty transcript`,
-    )
-    sessionState.resultsByIndex.set(payload.chunkIndex, '')
-    return
+    console.warn(`[Audio:Processor] Chunk for ${payload.sessionId} is empty`)
+    return ''
   }
 
   const timestamp = Date.now()
-  const inputExtension = resolveAudioExtension(payload.mimeType)
-  const tempInputPath = path.join(
-    app.getPath('temp'),
-    `voice-key-${payload.sessionId}-${payload.chunkIndex}-${timestamp}.${inputExtension}`,
-  )
-  const asrConfig = getCurrentSession()
-  const tempOutputPath = path.join(
-    app.getPath('temp'),
-    `voice-key-${payload.sessionId}-${payload.chunkIndex}-${timestamp}.wav`,
-  )
-  sessionState.tempFiles.add(tempInputPath)
-  sessionState.tempFiles.add(tempOutputPath)
+  const baseName = `voice-key-${payload.sessionId}-${payload.chunkIndex}-${timestamp}`
+  const tempDir = app.getPath('temp')
+  const tempInputPath = path.join(tempDir, `${baseName}.${resolveAudioExtension(payload.mimeType)}`)
+  const tempOutputPath = path.join(tempDir, `${baseName}.wav`)
+  job.tempFiles.add(tempInputPath)
+  job.tempFiles.add(tempOutputPath)
 
   const inputBuffer = Buffer.from(payload.buffer)
   console.log(
-    `[Audio:Processor] Received chunk ${payload.chunkIndex} for ${payload.sessionId}: ${inputBuffer.length} bytes`,
+    `[Audio:Processor] Received audio for ${payload.sessionId}: ${inputBuffer.length} bytes`,
   )
 
-  try {
-    fs.writeFileSync(tempInputPath, inputBuffer)
+  fs.writeFileSync(tempInputPath, inputBuffer)
 
-    const lowVolumeModeEnabled = asrConfig?.lowVolumeMode ?? false
-    const conversionOptions = {
-      signal: sessionState.controller.signal,
-      gainDb: lowVolumeModeEnabled ? LOW_VOLUME_GAIN_DB : undefined,
-    }
-    await convertToWAV(tempInputPath, tempOutputPath, conversionOptions)
+  const lowVolumeMode = getCurrentSession()?.lowVolumeMode ?? false
+  await convertToWAV(tempInputPath, tempOutputPath, {
+    signal: job.controller.signal,
+    gainDb: lowVolumeMode ? LOW_VOLUME_GAIN_DB : undefined,
+  })
 
-    if (sessionState.failed || !isSessionUsable(payload.sessionId)) {
-      return
-    }
+  if (job.aborted || !isSessionUsable(payload.sessionId)) return ''
 
-    const asrProvider = getInitializedAsrProvider()
-    const requestId = `${payload.sessionId}-chunk-${payload.chunkIndex}`
-
-    const transcription = await asrProvider.transcribe(tempOutputPath, { requestId })
-
-    if (sessionState.failed || !isSessionUsable(payload.sessionId)) {
-      return
-    }
-
-    sessionState.resultsByIndex.set(payload.chunkIndex, transcription.text)
-    console.log(
-      `[Audio:Processor] Chunk ${payload.chunkIndex} transcription received (length: ${transcription.text.length})`,
-    )
-  } finally {
-    cleanupTempFiles(sessionState, tempInputPath, tempOutputPath)
-  }
-}
-
-function getInitializedAsrProvider(): ASRProvider {
-  let asrProvider = deps.getAsrProvider()
-  if (asrProvider) return asrProvider
-
-  console.log('[Audio:Processor] Initializing ASR provider...')
-  deps.initializeASRProvider()
-  asrProvider = deps.getAsrProvider()
-  if (!asrProvider) {
-    throw new Error('ASR Provider initialization failed')
-  }
-
-  return asrProvider
-}
-
-async function finalizeSessionIfReady(sessionState: ChunkSessionState): Promise<void> {
-  if (sessionState.finalized || sessionState.failed) return
-  if (!sessionState.finalChunkSeen || sessionState.finalChunkIndex === null) return
-  if (sessionState.pendingCount > 0) return
-
-  for (let index = 0; index <= sessionState.finalChunkIndex; index += 1) {
-    if (!sessionState.resultsByIndex.has(index)) {
-      return
-    }
-  }
-
-  sessionState.finalized = true
-
-  const orderedTexts: string[] = []
-  for (let index = 0; index <= sessionState.finalChunkIndex; index += 1) {
-    orderedTexts.push(sessionState.resultsByIndex.get(index) ?? '')
-  }
-
-  await finalizeTranscription(sessionState.sessionId, mergeTranscriptSegments(orderedTexts))
+  const text = await transcribeLocalAudio(
+    tempOutputPath,
+    `${payload.sessionId}-chunk-${payload.chunkIndex}`,
+  )
+  console.log(`[Audio:Processor] Transcription received (length: ${text.length})`)
+  return text
 }
 
 async function finalizeTranscription(sessionId: string, rawText: string): Promise<void> {
-  const currentSession = getCurrentSession()
-  if (!currentSession || currentSession.id !== sessionId || currentSession.status === 'error') {
-    console.log(
-      `[Audio:Processor] Session ${sessionId} is no longer active during finalize, skipping`,
-    )
+  if (!isSessionUsable(sessionId)) {
+    console.log(`[Audio:Processor] Session ${sessionId} is no longer active during finalize`)
     return
   }
 
@@ -255,12 +144,10 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
   }
 
   let finalText = rawText
-
   const refineService = deps.getRefineService?.() ?? null
   if (refineService?.isEnabled()) {
     if (refineService.hasValidConfig()) {
       if (!isSessionUsable(sessionId)) return
-
       try {
         const translating = refineService.isDictationTranslationEnabled()
         updateOverlay({
@@ -269,14 +156,11 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
           processingTotalStages: 2,
           transcript: rawText,
         })
-        console.log('[Audio:Processor] Processing aggregated transcription...')
         const refined = await refineService.refineText(rawText)
         if (refined.trim().length > 0) {
           finalText = refined
         } else {
-          console.warn(
-            '[Audio:Processor] Text processing returned empty text, using raw transcription',
-          )
+          console.warn('[Audio:Processor] Refinement returned empty text, using raw transcription')
         }
       } catch (error) {
         console.error('[Audio:Processor] Text processing failed, using raw transcription:', error)
@@ -286,27 +170,19 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
     }
   }
 
-  if (!isSessionUsable(sessionId)) {
-    return
-  }
+  if (!isSessionUsable(sessionId)) return
 
-  const lineBreakCount = countLineBreaks(finalText)
+  const lineBreakCount = finalText.match(/\r\n|\r|\n/gu)?.length ?? 0
   console.log('[Audio:Processor] Final text formatting:', {
     length: finalText.length,
     hasLineBreaks: lineBreakCount > 0,
     lineBreakCount,
   })
 
-  updateSession({
-    transcription: finalText,
-    status: 'completed',
-  })
+  updateSession({ transcription: finalText, status: 'completed' })
 
   try {
-    historyManager.add({
-      text: finalText,
-      duration: getCurrentSession()?.duration,
-    })
+    historyManager.add({ text: finalText, duration: getCurrentSession()?.duration })
   } catch (error) {
     console.error(
       '[Audio:Processor] Failed to save history:',
@@ -318,14 +194,10 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
     }
   }
 
-  if (!isSessionUsable(sessionId)) {
-    return
-  }
+  if (!isSessionUsable(sessionId)) return
 
-  console.log('[Audio:Processor] Injecting final text...')
-  // Electron's non-focusable HUD can still retain the Wayland keyboard surface
-  // on some Hyprland versions. Hide it before synthetic paste so the destination
-  // application receives the key event, then show the success state again.
+  // Electron's non-focusable HUD can retain the Wayland keyboard surface on some
+  // Hyprland versions. Hide it before synthetic paste so the target app gets input.
   hideOverlay()
   await textInjector.injectText(finalText)
 
@@ -335,79 +207,33 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
 }
 
 export function hasReceivedFinalChunk(sessionId: string): boolean {
-  return chunkSessions.get(sessionId)?.finalChunkSeen ?? false
+  return classicJobs.has(sessionId)
 }
 
 export function hasReceivedStreamingFinal(sessionId: string): boolean {
   return streamingFinalMarkers.has(sessionId)
 }
 
-export function failStreamingSession(sessionId: string, error: unknown): void {
-  failActiveSession(sessionId, error)
-}
-
-// Marks a session's chunk state as failed so in-flight chunk work is discarded,
-// cleans up temp files, and releases the state once nothing is pending.
 export function abortChunkSession(sessionId: string): void {
-  const sessionState = chunkSessions.get(sessionId)
-  if (!sessionState) return
-
-  sessionState.failed = true
-  sessionState.controller.abort()
-  if (sessionState.pendingCount === 0) cleanupAllSessionTempFiles(sessionState)
-  if (sessionState.pendingCount === 0) {
-    chunkSessions.delete(sessionId)
-  }
-}
-
-function failSession(sessionId: string, sessionState: ChunkSessionState, error: unknown): void {
-  if (sessionState.failed) return
-  sessionState.failed = true
-
-  cleanupAllSessionTempFiles(sessionState)
-
-  failActiveSession(sessionId, error)
+  const job = classicJobs.get(sessionId)
+  if (!job) return
+  job.aborted = true
+  job.controller.abort()
 }
 
 function failActiveSession(sessionId: string, error: unknown): void {
-  const message = error instanceof Error ? error.message : t('errors.generic')
-  failRecordingSession(sessionId, message)
+  failRecordingSession(sessionId, error instanceof Error ? error.message : t('errors.generic'))
 }
 
-function releaseChunkSessionIfPossible(sessionState: ChunkSessionState): void {
-  if (sessionState.pendingCount > 0) return
-
-  const currentSession = getCurrentSession()
-  const isCurrentSession = currentSession?.id === sessionState.sessionId
-  const shouldRelease = sessionState.finalized || sessionState.failed || !isCurrentSession
-
-  if (!shouldRelease) return
-
-  cleanupAllSessionTempFiles(sessionState)
-  chunkSessions.delete(sessionState.sessionId)
-}
-
-function cleanupAllSessionTempFiles(sessionState: ChunkSessionState): void {
-  if (sessionState.tempFiles.size === 0) return
-  cleanupTempFiles(sessionState, ...sessionState.tempFiles)
-}
-
-function cleanupTempFiles(sessionState: ChunkSessionState, ...paths: string[]): void {
-  for (const filePath of paths) {
+function cleanupTempFiles(job: ActiveClassicJob): void {
+  for (const filePath of job.tempFiles) {
     try {
-      sessionState.tempFiles.delete(filePath)
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath)
-        console.log(`[Audio:Processor] Cleaned up: ${path.basename(filePath)}`)
-      }
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
     } catch (error) {
       console.error(`[Audio:Processor] Cleanup failed for ${filePath}:`, error)
     }
   }
-}
-
-function countLineBreaks(text: string): number {
-  return text.match(/\r\n|\r|\n/gu)?.length ?? 0
+  job.tempFiles.clear()
 }
 
 function resolveAudioExtension(mimeType: string): string {
@@ -415,23 +241,10 @@ function resolveAudioExtension(mimeType: string): string {
   if (normalized.includes('wav')) return 'wav'
   if (normalized.includes('mpeg') || normalized.includes('mp3')) return 'mp3'
   if (normalized.includes('ogg')) return 'ogg'
-  if (normalized.includes('webm')) return 'webm'
   return 'webm'
 }
 
 function isSessionUsable(sessionId: string): boolean {
-  const currentSession = getCurrentSession()
-  return Boolean(
-    currentSession && currentSession.id === sessionId && currentSession.status !== 'error',
-  )
-}
-
-export const __testUtils = {
-  mergeTranscriptSegments,
-  resolveAudioExtension,
-  resetChunkSessions: () => {
-    chunkSessions.clear()
-    streamingFinalMarkers.clear()
-  },
-  getChunkSession: (sessionId: string) => chunkSessions.get(sessionId),
+  const session = getCurrentSession()
+  return Boolean(session && session.id === sessionId && session.status !== 'error')
 }

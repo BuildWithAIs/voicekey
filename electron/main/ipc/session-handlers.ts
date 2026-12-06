@@ -1,48 +1,25 @@
 import { ipcMain } from 'electron'
 import { RECORDING } from '../../shared/constants'
-import { recordingStopped, getCurrentSession } from '../audio/session-manager'
-import { getBackgroundWindow } from '../window/background'
-import { showNotification } from '../notification'
-import { t } from '../i18n'
+import { isRecord } from '../../shared/llm-config'
 import {
   IPC_CHANNELS,
   type AudioChunkPayload,
+  type RecordingStopRequest,
   type StreamingAudioEndPayload,
   type StreamingAudioFramePayload,
   type VoiceSession,
-  type RecordingStopRequest,
 } from '../../shared/types'
+import { recordingStopped } from '../audio/session-manager'
+import { t } from '../i18n'
+import { showNotification } from '../notification'
+import { isFromBackgroundWindow } from './guards'
 
 // Classic capture submits a single final file; sessions use opaque UUIDs.
 const MAX_SESSION_ID_LENGTH = 128
-const MAX_CHUNK_INDEX = 0
 const MAX_MIME_TYPE_LENGTH = 128
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._-]+$/
 const MAX_STREAMING_FRAME_BYTES = 1024 * 1024
 const MAX_AUDIO_SEQUENCE = 10_000_000
-
-// sessionId feeds temp file names and chunkIndex drives finalize loops, so
-// reject malformed payloads before they reach the audio pipeline.
-function isValidAudioChunkPayload(payload: unknown): payload is AudioChunkPayload {
-  if (!payload || typeof payload !== 'object') return false
-  const { sessionId, chunkIndex, isFinal, mimeType, buffer } = payload as Record<string, unknown>
-
-  return (
-    typeof sessionId === 'string' &&
-    sessionId.length > 0 &&
-    sessionId.length <= MAX_SESSION_ID_LENGTH &&
-    SESSION_ID_PATTERN.test(sessionId) &&
-    typeof chunkIndex === 'number' &&
-    Number.isSafeInteger(chunkIndex) &&
-    chunkIndex >= 0 &&
-    chunkIndex <= MAX_CHUNK_INDEX &&
-    isFinal === true &&
-    typeof mimeType === 'string' &&
-    mimeType.length <= MAX_MIME_TYPE_LENGTH &&
-    buffer instanceof ArrayBuffer &&
-    buffer.byteLength <= RECORDING.MAX_AUDIO_BYTES
-  )
-}
 
 function hasValidSessionId(value: unknown): value is string {
   return (
@@ -53,17 +30,37 @@ function hasValidSessionId(value: unknown): value is string {
   )
 }
 
+function isValidSequence(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= MAX_AUDIO_SEQUENCE
+  )
+}
+
+function isValidAudioChunkPayload(payload: unknown): payload is AudioChunkPayload {
+  if (!isRecord(payload)) return false
+  const { sessionId, chunkIndex, isFinal, mimeType, buffer } = payload
+  return (
+    hasValidSessionId(sessionId) &&
+    chunkIndex === 0 &&
+    isFinal === true &&
+    typeof mimeType === 'string' &&
+    mimeType.length <= MAX_MIME_TYPE_LENGTH &&
+    buffer instanceof ArrayBuffer &&
+    buffer.byteLength <= RECORDING.MAX_AUDIO_BYTES
+  )
+}
+
 function isValidStreamingAudioFramePayload(
   payload: unknown,
 ): payload is StreamingAudioFramePayload {
-  if (!payload || typeof payload !== 'object') return false
-  const { sessionId, sequence, sampleRate, buffer } = payload as Record<string, unknown>
+  if (!isRecord(payload)) return false
+  const { sessionId, sequence, sampleRate, buffer } = payload
   return (
     hasValidSessionId(sessionId) &&
-    typeof sequence === 'number' &&
-    Number.isSafeInteger(sequence) &&
-    sequence >= 0 &&
-    sequence <= MAX_AUDIO_SEQUENCE &&
+    isValidSequence(sequence) &&
     typeof sampleRate === 'number' &&
     Number.isFinite(sampleRate) &&
     sampleRate >= 8_000 &&
@@ -76,19 +73,12 @@ function isValidStreamingAudioFramePayload(
 }
 
 function isValidStreamingAudioEndPayload(payload: unknown): payload is StreamingAudioEndPayload {
-  if (!payload || typeof payload !== 'object') return false
-  const { sessionId, sequence } = payload as Record<string, unknown>
   return (
-    hasValidSessionId(sessionId) &&
-    typeof sequence === 'number' &&
-    Number.isSafeInteger(sequence) &&
-    sequence >= 0 &&
-    sequence <= MAX_AUDIO_SEQUENCE
+    isRecord(payload) && hasValidSessionId(payload.sessionId) && isValidSequence(payload.sequence)
   )
 }
 
 export type SessionHandlersDeps = {
-  handleStartRecording: () => Promise<void>
   handleStopRecording: (source: RecordingStopRequest['reason']) => Promise<void>
   handleAudioChunk: (payload: AudioChunkPayload) => Promise<void>
   handleStreamingAudioFrame: (payload: StreamingAudioFramePayload) => void
@@ -105,15 +95,13 @@ export function initSessionHandlers(dependencies: SessionHandlersDeps): void {
 
 export function registerSessionHandlers(): void {
   ipcMain.on(IPC_CHANNELS.RECORDING_STOPPED, (event, sessionId: unknown) => {
-    if (event.sender === getBackgroundWindow()?.webContents && hasValidSessionId(sessionId))
+    if (isFromBackgroundWindow(event) && hasValidSessionId(sessionId)) {
       recordingStopped(sessionId)
+    }
   })
+
   ipcMain.on(IPC_CHANNELS.MICROPHONE_FALLBACK, (event, sessionId: unknown, label: unknown) => {
-    if (
-      event.sender !== getBackgroundWindow()?.webContents ||
-      sessionId !== getCurrentSession()?.id
-    )
-      return
+    if (!isFromBackgroundWindow(event) || sessionId !== deps.getCurrentSession()?.id) return
     showNotification(
       t('settings.microphone.label'),
       t('settings.microphone.fallbackNotice', {
@@ -121,29 +109,24 @@ export function registerSessionHandlers(): void {
       }),
     )
   })
-  ipcMain.handle(IPC_CHANNELS.SESSION_START, async () => {
-    await deps.handleStartRecording()
-  })
 
   ipcMain.handle(IPC_CHANNELS.SESSION_STOP, async (event, payload: unknown) => {
-    if (event.sender !== getBackgroundWindow()?.webContents) return
-    if (!payload || typeof payload !== 'object') return
-    const { sessionId, reason } = payload as Record<string, unknown>
+    if (!isFromBackgroundWindow(event) || !isRecord(payload)) return
+    const { sessionId, reason } = payload
     if (
       !hasValidSessionId(sessionId) ||
       sessionId !== deps.getCurrentSession()?.id ||
       (reason !== 'microphone-ended' && reason !== 'duration-limit')
-    )
+    ) {
       return
+    }
     await deps.handleStopRecording(reason)
   })
 
-  ipcMain.handle(IPC_CHANNELS.SESSION_STATUS, () => {
-    return deps.getCurrentSession()?.status || 'idle'
-  })
+  ipcMain.handle(IPC_CHANNELS.SESSION_STATUS, () => deps.getCurrentSession()?.status || 'idle')
 
   ipcMain.on(IPC_CHANNELS.AUDIO_DATA, (event, payload: unknown) => {
-    if (event.sender !== getBackgroundWindow()?.webContents) return
+    if (!isFromBackgroundWindow(event)) return
     if (!isValidAudioChunkPayload(payload)) {
       console.error('[IPC:Session] Dropping malformed AUDIO_DATA payload')
       return
@@ -158,7 +141,7 @@ export function registerSessionHandlers(): void {
   })
 
   ipcMain.on(IPC_CHANNELS.STREAMING_AUDIO_FRAME, (event, payload: unknown) => {
-    if (event.sender !== getBackgroundWindow()?.webContents) return
+    if (!isFromBackgroundWindow(event)) return
     if (!isValidStreamingAudioFramePayload(payload)) {
       console.error('[IPC:Session] Dropping malformed streaming audio frame')
       return
@@ -168,7 +151,7 @@ export function registerSessionHandlers(): void {
   })
 
   ipcMain.on(IPC_CHANNELS.STREAMING_AUDIO_END, (event, payload: unknown) => {
-    if (event.sender !== getBackgroundWindow()?.webContents) return
+    if (!isFromBackgroundWindow(event)) return
     if (!isValidStreamingAudioEndPayload(payload)) {
       console.error('[IPC:Session] Dropping malformed streaming audio end marker')
       return

@@ -11,7 +11,7 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 
 ## 文件列表
 
-- `main.ts` - 应用入口，初始化历史存储、窗口、托盘、IPC、服务与录音流程；经典本地 ASR Provider 首次使用时再初始化；仅打包后的应用注册系统开机自启，Windows/macOS 使用 Electron 登录项，Linux 使用用户级 XDG autostart，开发环境不会写入裸 Electron 启动项。
+- `main.ts` - 应用入口，初始化历史存储、窗口、托盘、IPC、服务与录音流程；仅打包后的应用注册系统开机自启，Windows/macOS 使用 Electron 登录项，Linux 使用用户级 XDG autostart，开发环境不会写入裸 Electron 启动项。
 - `i18n.ts` - 主进程 `i18next` 初始化与语言广播。
 - `env.ts` - 开发/生产环境资源路径解析。
 - `config-manager.ts` - 基于 `electron-store` 的配置持久化，含旧版润色 Base URL 配置到 OpenAI/Anthropic/DeepSeek/OpenRouter/custom-compatible 的迁移与润色输出英文开关迁移；独立保存润色和语音输入翻译开关，并判断是否需要语音后处理。各 Provider（含 Anthropic）独立保存 API Key，普通配置读取只返回占位符，设置窗口可通过受限 IPC 按需读取原文；无法读取的旧版 `enc:` 密文不会作为有效 Key 使用。
@@ -20,7 +20,8 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 - `history-manager.test.ts` - 覆盖旧数据迁移、重复启动、分页顺序、搜索、统计、删除与损坏数据。
 - `hotkey-manager.ts` - Electron `globalShortcut` 管理。
 - `iohook-manager.ts` - Windows、macOS 与 Linux X11 的 `uiohook-napi` 键盘监听；原生模块按需加载，Hyprland Wayland 不初始化该后端；提供严格命中与忽略额外按键的持续按住检测。
-- `asr-provider.ts` - 本地 ASR Provider 入口，调用 SenseVoiceSmall int8 并规范化识别结果。
+- `asr-provider.ts` - 本地 ASR 转写函数 `transcribeLocalAudio`，调用 SenseVoiceSmall int8 并规范化识别结果。
+- `asr-runtime-controller.ts` - 共享的本地/流式 ASR 运行时与模型资产控制器，统一管理 Worker 生命周期、超时、内存监控、自适应空闲卸载、模型清单、可恢复下载、验证与删除。
 - `asr-model-storage.ts` - 统一管理 `userData/local-asr` 模型根目录；按识别模式打开对应的模型安装目录，仅允许递归删除白名单中的直接子目录，并在启动时幂等清理已退役的 Paraformer/独立标点模型目录。
 - `asr-model-storage.test.ts` - 模型目录打开映射、删除路径保护与旧流式资产清理回归测试，确保只保留 SenseVoice/X-ASR 活跃目录，并拒绝根目录、嵌套目录和目录外路径。
 - `download-region.ts` - 模型实际下载前通过 Cloudflare trace 静默解析公网出口的两位国家码；不存储、不记录公网 IP，4 秒内检测失败则保持配置顺序。`CN` 优先 ModelScope，其他已知国家优先 Hugging Face。

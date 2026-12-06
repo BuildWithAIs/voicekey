@@ -8,7 +8,9 @@ import './index.css'
 
 initRendererLogger()
 
-const root = ReactDOM.createRoot(document.getElementById('root')!)
+const rootEl = document.getElementById('root')
+if (!rootEl) throw new Error('Root element #root not found')
+const root = ReactDOM.createRoot(rootEl)
 
 initI18n()
   .catch((error) => {
@@ -31,11 +33,3 @@ initI18n()
       })
     }
   })
-
-// Use contextBridge
-// Guard ipcRenderer access to support browser preview/dev mode
-if (window.ipcRenderer) {
-  window.ipcRenderer.on('main-process-message', (_event, message) => {
-    console.log(message)
-  })
-}

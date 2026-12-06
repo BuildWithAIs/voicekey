@@ -1,6 +1,18 @@
 import Store from 'electron-store'
-import { normalizeUserDictionary } from '../shared/user-dictionary'
 import {
+  DEFAULT_HOTKEYS,
+  MICROPHONE_INPUT,
+  STORED_SECRET_PLACEHOLDER,
+  TRANSLATION,
+} from '../shared/constants'
+import {
+  defaultLLMRefineConfig,
+  getLLMProviderConfigKey,
+  isRecord,
+  LLM_PROVIDER_CONFIG_KEYS,
+  normalizeLLMRefineConfig,
+} from '../shared/llm-config'
+import type {
   AppConfig,
   AppPreferences,
   ASRConfig,
@@ -9,13 +21,7 @@ import {
   LLMRefineConfig,
   TranslationConfig,
 } from '../shared/types'
-import { defaultLLMRefineConfig, normalizeLLMRefineConfig } from '../shared/llm-config'
-import {
-  DEFAULT_HOTKEYS,
-  MICROPHONE_INPUT,
-  STORED_SECRET_PLACEHOLDER,
-  TRANSLATION,
-} from '../shared/constants'
+import { normalizeUserDictionary } from '../shared/user-dictionary'
 
 const ENCRYPTED_PREFIX = 'enc:'
 
@@ -28,17 +34,9 @@ interface ConfigSchema {
   translation: TranslationConfig
 }
 
-const defaultTranslationConfig: TranslationConfig = {
-  enabled: TRANSLATION.ENABLED,
-  targetLanguage: TRANSLATION.TARGET_LANGUAGE,
-}
-
 const defaultConfig: ConfigSchema = {
   userDictionary: [],
-  app: {
-    language: 'system',
-    autoLaunch: false,
-  },
+  app: { language: 'system', autoLaunch: false },
   asr: {
     lowVolumeMode: false,
     microphoneDeviceId: '',
@@ -51,71 +49,56 @@ const defaultConfig: ConfigSchema = {
     toggleSettings: DEFAULT_HOTKEYS.SETTINGS,
     translateKey: DEFAULT_HOTKEYS.TRANSLATE,
   },
-  translation: defaultTranslationConfig,
+  translation: {
+    enabled: TRANSLATION.ENABLED,
+    targetLanguage: TRANSLATION.TARGET_LANGUAGE,
+  },
 }
+
+const LEGACY_LLM_KEYS = [
+  'endpoint',
+  'model',
+  'apiKey',
+  'enabled',
+  'reasoning',
+  ...LLM_PROVIDER_CONFIG_KEYS,
+  'translateOutput',
+  'translateToEnglish',
+  'translateChineseToEnglish',
+]
 
 function readLegacyOpenAICompatibleField(
   config: Record<string, unknown>,
   key: 'endpoint' | 'model' | 'apiKey',
 ): string {
-  const openaiCompatible = config.openaiCompatible
-  if (!openaiCompatible || typeof openaiCompatible !== 'object') {
-    return defaultLLMRefineConfig[key]
-  }
-
-  const value = (openaiCompatible as Record<string, unknown>)[key]
+  const openaiCompatible = isRecord(config.openaiCompatible) ? config.openaiCompatible : undefined
+  const value = openaiCompatible?.[key]
   return typeof value === 'string' ? value : defaultLLMRefineConfig[key]
 }
 
 function migrateLLMRefineConfig(config: unknown): LLMRefineConfig | null {
-  if (typeof config === 'boolean') {
-    return defaultLLMRefineConfig
+  if (typeof config === 'boolean') return defaultLLMRefineConfig
+  if (!isRecord(config)) return null
+
+  if ('provider' in config && config.provider !== 'openai-compatible') {
+    return normalizeLLMRefineConfig(config as Partial<LLMRefineConfig>)
   }
 
-  if (!config || typeof config !== 'object') {
-    return null
-  }
-
-  const rawConfig = config as Record<string, unknown>
-
-  if ('provider' in rawConfig && rawConfig.provider !== 'openai-compatible') {
-    return normalizeLLMRefineConfig(rawConfig as Partial<LLMRefineConfig>)
-  }
-
-  if ('provider' in rawConfig || 'openaiCompatible' in rawConfig) {
-    if (rawConfig.provider === 'openai-compatible') {
+  if ('provider' in config || 'openaiCompatible' in config) {
+    if (config.provider === 'openai-compatible') {
       return normalizeLLMRefineConfig({
         enabled:
-          typeof rawConfig.enabled === 'boolean'
-            ? rawConfig.enabled
-            : defaultLLMRefineConfig.enabled,
-        endpoint: readLegacyOpenAICompatibleField(rawConfig, 'endpoint'),
-        model: readLegacyOpenAICompatibleField(rawConfig, 'model'),
-        apiKey: readLegacyOpenAICompatibleField(rawConfig, 'apiKey'),
+          typeof config.enabled === 'boolean' ? config.enabled : defaultLLMRefineConfig.enabled,
+        endpoint: readLegacyOpenAICompatibleField(config, 'endpoint'),
+        model: readLegacyOpenAICompatibleField(config, 'model'),
+        apiKey: readLegacyOpenAICompatibleField(config, 'apiKey'),
       })
     }
-
     return defaultLLMRefineConfig
   }
 
-  if (
-    'endpoint' in rawConfig ||
-    'model' in rawConfig ||
-    'apiKey' in rawConfig ||
-    'enabled' in rawConfig ||
-    'provider' in rawConfig ||
-    'reasoning' in rawConfig ||
-    'openai' in rawConfig ||
-    'anthropic' in rawConfig ||
-    'deepseek' in rawConfig ||
-    'openrouter' in rawConfig ||
-    'tokendance' in rawConfig ||
-    'custom' in rawConfig ||
-    'translateOutput' in rawConfig ||
-    'translateToEnglish' in rawConfig ||
-    'translateChineseToEnglish' in rawConfig
-  ) {
-    return normalizeLLMRefineConfig(rawConfig as Partial<LLMRefineConfig>)
+  if (LEGACY_LLM_KEYS.some((key) => key in config)) {
+    return normalizeLLMRefineConfig(config as Partial<LLMRefineConfig>)
   }
 
   return null
@@ -123,10 +106,6 @@ function migrateLLMRefineConfig(config: unknown): LLMRefineConfig | null {
 
 function normalizeConfigString(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
-}
-
-function normalizeSecretString(value: unknown): string {
-  return typeof value === 'string' ? value : ''
 }
 
 function isLegacyEncryptedKey(value: string): boolean {
@@ -137,26 +116,52 @@ function isUsableStoredKey(value: string): boolean {
   return Boolean(value) && !isLegacyEncryptedKey(value)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-function normalizeASRConfig(config: unknown, defaultLowVolumeMode = false): ASRConfig {
-  const rawConfig = isRecord(config) ? config : {}
+function normalizeASRConfig(config: unknown, fallback?: ASRConfig): ASRConfig {
+  const raw = isRecord(config) ? config : {}
   return {
     lowVolumeMode:
-      typeof rawConfig.lowVolumeMode === 'boolean' ? rawConfig.lowVolumeMode : defaultLowVolumeMode,
+      typeof raw.lowVolumeMode === 'boolean'
+        ? raw.lowVolumeMode
+        : (fallback?.lowVolumeMode ?? false),
     microphoneDeviceId: normalizeConfigString(
-      rawConfig.microphoneDeviceId,
+      raw.microphoneDeviceId ?? fallback?.microphoneDeviceId,
       MICROPHONE_INPUT.DEVICE_ID_MAX_LENGTH,
     ),
     microphoneDeviceLabel: normalizeConfigString(
-      rawConfig.microphoneDeviceLabel,
+      raw.microphoneDeviceLabel ?? fallback?.microphoneDeviceLabel,
       MICROPHONE_INPUT.DEVICE_LABEL_MAX_LENGTH,
     ),
     streamingEnabled:
-      typeof rawConfig.streamingEnabled === 'boolean' ? rawConfig.streamingEnabled : false,
+      typeof raw.streamingEnabled === 'boolean'
+        ? raw.streamingEnabled
+        : (fallback?.streamingEnabled ?? false),
   }
+}
+
+function mapProviderApiKeys(
+  config: LLMRefineConfig,
+  mapper: (apiKey: string, key: (typeof LLM_PROVIDER_CONFIG_KEYS)[number]) => string,
+): LLMRefineConfig {
+  const mapped: Partial<LLMRefineConfig> = { ...config, apiKey: '' }
+  for (const key of LLM_PROVIDER_CONFIG_KEYS) {
+    Object.assign(mapped, {
+      [key]: { ...config[key], apiKey: mapper(config[key].apiKey, key) },
+    })
+  }
+  return normalizeLLMRefineConfig(mapped)
+}
+
+function mergeProviderConfigs(
+  base: LLMRefineConfig,
+  patch: Partial<LLMRefineConfig>,
+): LLMRefineConfig {
+  const merged: Partial<LLMRefineConfig> = { ...base, ...patch }
+  for (const key of LLM_PROVIDER_CONFIG_KEYS) {
+    if (patch[key]) {
+      Object.assign(merged, { [key]: { ...base[key], ...patch[key] } })
+    }
+  }
+  return normalizeLLMRefineConfig(merged)
 }
 
 export class ConfigManager {
@@ -170,88 +175,6 @@ export class ConfigManager {
     this.migrate()
   }
 
-  private resolveStoredLLMRefineConfig(config: Partial<LLMRefineConfig>): LLMRefineConfig {
-    const normalized = normalizeLLMRefineConfig(config)
-    return normalizeLLMRefineConfig({
-      ...normalized,
-      // The top-level apiKey is a compatibility alias of the active provider.
-      apiKey: '',
-      openai: {
-        ...normalized.openai,
-        apiKey: this.resolveStoredKey(normalized.openai.apiKey),
-      },
-      anthropic: {
-        ...normalized.anthropic,
-        apiKey: this.resolveStoredKey(normalized.anthropic.apiKey),
-      },
-      deepseek: {
-        ...normalized.deepseek,
-        apiKey: this.resolveStoredKey(normalized.deepseek.apiKey),
-      },
-      openrouter: {
-        ...normalized.openrouter,
-        apiKey: this.resolveStoredKey(normalized.openrouter.apiKey),
-      },
-      tokendance: {
-        ...normalized.tokendance,
-        apiKey: this.resolveStoredKey(normalized.tokendance.apiKey),
-      },
-      custom: {
-        ...normalized.custom,
-        apiKey: this.resolveStoredKey(normalized.custom.apiKey),
-      },
-    })
-  }
-
-  private prepareLLMRefineConfigForStorage(
-    config: Partial<LLMRefineConfig>,
-    storedConfig?: Partial<LLMRefineConfig>,
-  ): LLMRefineConfig {
-    const normalized = normalizeLLMRefineConfig(config)
-    const normalizedStored = normalizeLLMRefineConfig(storedConfig ?? config)
-    return normalizeLLMRefineConfig({
-      ...normalized,
-      // normalizeLLMRefineConfig derives this compatibility alias from the active provider.
-      apiKey: '',
-      openai: {
-        ...normalized.openai,
-        apiKey: this.prepareKeyForStorage(normalized.openai.apiKey, normalizedStored.openai.apiKey),
-      },
-      anthropic: {
-        ...normalized.anthropic,
-        apiKey: this.prepareKeyForStorage(
-          normalized.anthropic.apiKey,
-          normalizedStored.anthropic.apiKey,
-        ),
-      },
-      deepseek: {
-        ...normalized.deepseek,
-        apiKey: this.prepareKeyForStorage(
-          normalized.deepseek.apiKey,
-          normalizedStored.deepseek.apiKey,
-        ),
-      },
-      openrouter: {
-        ...normalized.openrouter,
-        apiKey: this.prepareKeyForStorage(
-          normalized.openrouter.apiKey,
-          normalizedStored.openrouter.apiKey,
-        ),
-      },
-      tokendance: {
-        ...normalized.tokendance,
-        apiKey: this.prepareKeyForStorage(
-          normalized.tokendance.apiKey,
-          normalizedStored.tokendance.apiKey,
-        ),
-      },
-      custom: {
-        ...normalized.custom,
-        apiKey: this.prepareKeyForStorage(normalized.custom.apiKey, normalizedStored.custom.apiKey),
-      },
-    })
-  }
-
   private resolveStoredKey(value: string): string {
     // v0.1.9-v0.1.20 stored safeStorage ciphertext with this prefix. This version deliberately
     // never accesses Keychain, so an old ciphertext stays on disk but cannot be used as an API key.
@@ -259,93 +182,46 @@ export class ConfigManager {
   }
 
   private prepareKeyForStorage(plainText: string, storedValue: string): string {
-    // CONFIG_GET deliberately sends only this marker to the renderer. Preserve the main-process
-    // value when an unrelated settings autosave echoes the marker back.
-    if (plainText === STORED_SECRET_PLACEHOLDER && storedValue) {
-      return storedValue
-    }
-
-    // Old safeStorage ciphertext is intentionally unreadable without Keychain. Preserve it during
-    // unrelated saves until the user replaces it with a new plaintext key.
-    if (plainText === '' && isLegacyEncryptedKey(storedValue)) {
-      return storedValue
-    }
-
+    // CONFIG_GET sends only this marker to the renderer. Preserve the main-process value
+    // when an unrelated settings autosave echoes the marker back.
+    if (plainText === STORED_SECRET_PLACEHOLDER && storedValue) return storedValue
+    // Preserve unreadable legacy safeStorage ciphertext until the user replaces it.
+    if (plainText === '' && isLegacyEncryptedKey(storedValue)) return storedValue
     return plainText
   }
 
   private migrate(): void {
     const asrConfig = this.store.get('asr') as unknown
     if (isRecord(asrConfig)) {
-      // Old installations had no gain toggle and therefore behaved as if it were disabled.
-      // Rewriting the object also removes obsolete GLM provider, endpoint, and API-key fields.
-      this.store.set('asr', normalizeASRConfig(asrConfig, false))
+      this.store.set('asr', normalizeASRConfig(asrConfig))
     }
 
     const llmRefineConfig = this.store.get('llmRefine')
-    const migratedLLMRefineConfig = migrateLLMRefineConfig(llmRefineConfig)
-    if (migratedLLMRefineConfig) {
-      const legacyLLMKey = isRecord(llmRefineConfig)
-        ? normalizeSecretString(llmRefineConfig.apiKey)
-        : ''
-      const activeProvider = migratedLLMRefineConfig.provider
-      const activeConfig =
-        activeProvider === 'custom-compatible'
-          ? migratedLLMRefineConfig.custom
-          : migratedLLMRefineConfig[activeProvider]
-      if (isUsableStoredKey(legacyLLMKey) && !isUsableStoredKey(activeConfig.apiKey)) {
-        activeConfig.apiKey = legacyLLMKey
-        migratedLLMRefineConfig.apiKey = legacyLLMKey
+    const migrated = migrateLLMRefineConfig(llmRefineConfig)
+    if (migrated) {
+      const legacyKey =
+        isRecord(llmRefineConfig) && typeof llmRefineConfig.apiKey === 'string'
+          ? llmRefineConfig.apiKey
+          : ''
+      const activeConfig = migrated[getLLMProviderConfigKey(migrated.provider)]
+      if (isUsableStoredKey(legacyKey) && !isUsableStoredKey(activeConfig.apiKey)) {
+        activeConfig.apiKey = legacyKey
+        migrated.apiKey = legacyKey
       }
-      this.store.set('llmRefine', migratedLLMRefineConfig)
+      this.store.set('llmRefine', migrated)
     }
   }
 
   getConfig(): AppConfig {
-    // Renderer configuration never receives plaintext secrets. New keys are stored directly in
-    // electron-store, while old enc: values remain unsupported and appear unconfigured.
-    const storedLLMRefine = normalizeLLMRefineConfig(
-      this.store.get('llmRefine', defaultConfig.llmRefine),
-    )
-    const llmRefine = normalizeLLMRefineConfig({
-      ...storedLLMRefine,
-      apiKey: '',
-      openai: {
-        ...storedLLMRefine.openai,
-        apiKey: isUsableStoredKey(storedLLMRefine.openai.apiKey) ? STORED_SECRET_PLACEHOLDER : '',
-      },
-      anthropic: {
-        ...storedLLMRefine.anthropic,
-        apiKey: isUsableStoredKey(storedLLMRefine.anthropic.apiKey)
-          ? STORED_SECRET_PLACEHOLDER
-          : '',
-      },
-      deepseek: {
-        ...storedLLMRefine.deepseek,
-        apiKey: isUsableStoredKey(storedLLMRefine.deepseek.apiKey) ? STORED_SECRET_PLACEHOLDER : '',
-      },
-      openrouter: {
-        ...storedLLMRefine.openrouter,
-        apiKey: isUsableStoredKey(storedLLMRefine.openrouter.apiKey)
-          ? STORED_SECRET_PLACEHOLDER
-          : '',
-      },
-      tokendance: {
-        ...storedLLMRefine.tokendance,
-        apiKey: isUsableStoredKey(storedLLMRefine.tokendance.apiKey)
-          ? STORED_SECRET_PLACEHOLDER
-          : '',
-      },
-      custom: {
-        ...storedLLMRefine.custom,
-        apiKey: isUsableStoredKey(storedLLMRefine.custom.apiKey) ? STORED_SECRET_PLACEHOLDER : '',
-      },
-    })
+    // Renderer configuration never receives plaintext secrets.
+    const stored = normalizeLLMRefineConfig(this.store.get('llmRefine', defaultConfig.llmRefine))
     return {
       userDictionary: this.getUserDictionary(),
       app: this.getAppConfig(),
       asr: this.getASRConfig(),
-      llmRefine,
+      llmRefine: mapProviderApiKeys(stored, (apiKey) =>
+        isUsableStoredKey(apiKey) ? STORED_SECRET_PLACEHOLDER : '',
+      ),
       hotkey: this.getHotkeyConfig(),
       translation: this.getTranslationConfig(),
     }
@@ -365,10 +241,7 @@ export class ConfigManager {
 
   getConfigSecret(request: ConfigSecretRequest): string {
     const config = this.getLLMRefineConfig()
-    if (request.provider === 'custom-compatible') {
-      return config.custom.apiKey
-    }
-    return config[request.provider].apiKey
+    return config[getLLMProviderConfigKey(request.provider)].apiKey
   }
 
   getAppConfig(): AppPreferences {
@@ -376,103 +249,39 @@ export class ConfigManager {
   }
 
   setAppConfig(config: Partial<AppPreferences>): void {
-    const current = this.getAppConfig()
-    this.store.set('app', { ...current, ...config })
+    this.store.set('app', { ...this.getAppConfig(), ...config })
   }
 
   getASRConfig(): ASRConfig {
-    return this.getStoredASRConfig()
-  }
-
-  private getStoredASRConfig(): ASRConfig {
     return normalizeASRConfig(this.store.get('asr', defaultConfig.asr))
   }
 
   setASRConfig(config: Partial<ASRConfig>): void {
-    const current = this.getStoredASRConfig()
-    this.store.set('asr', {
-      lowVolumeMode:
-        typeof config.lowVolumeMode === 'boolean' ? config.lowVolumeMode : current.lowVolumeMode,
-      microphoneDeviceId: normalizeConfigString(
-        config.microphoneDeviceId ?? current.microphoneDeviceId,
-        MICROPHONE_INPUT.DEVICE_ID_MAX_LENGTH,
-      ),
-      microphoneDeviceLabel: normalizeConfigString(
-        config.microphoneDeviceLabel ?? current.microphoneDeviceLabel,
-        MICROPHONE_INPUT.DEVICE_LABEL_MAX_LENGTH,
-      ),
-      streamingEnabled:
-        typeof config.streamingEnabled === 'boolean'
-          ? config.streamingEnabled
-          : current.streamingEnabled,
-    })
+    this.store.set('asr', normalizeASRConfig(config, this.getASRConfig()))
   }
 
   getLLMRefineConfig(): LLMRefineConfig {
-    return this.resolveStoredLLMRefineConfig(this.store.get('llmRefine', defaultConfig.llmRefine))
+    const stored = normalizeLLMRefineConfig(this.store.get('llmRefine', defaultConfig.llmRefine))
+    return mapProviderApiKeys(stored, (apiKey) => this.resolveStoredKey(apiKey))
   }
 
   resolveLLMRefineConfig(config: Partial<LLMRefineConfig>): LLMRefineConfig {
     const stored = this.getLLMRefineConfig()
-    const merged = normalizeLLMRefineConfig({
-      ...stored,
-      ...config,
-      openai: { ...stored.openai, ...(config.openai ?? {}) },
-      anthropic: { ...stored.anthropic, ...(config.anthropic ?? {}) },
-      deepseek: { ...stored.deepseek, ...(config.deepseek ?? {}) },
-      openrouter: { ...stored.openrouter, ...(config.openrouter ?? {}) },
-      tokendance: { ...stored.tokendance, ...(config.tokendance ?? {}) },
-      custom: { ...stored.custom, ...(config.custom ?? {}) },
-    })
-
-    for (const provider of [
-      'openai',
-      'anthropic',
-      'deepseek',
-      'openrouter',
-      'tokendance',
-      'custom',
-    ] as const) {
-      if (merged[provider].apiKey === STORED_SECRET_PLACEHOLDER) {
-        merged[provider].apiKey = stored[provider].apiKey
-      }
-    }
-
-    return normalizeLLMRefineConfig(merged)
+    const merged = mergeProviderConfigs(stored, config)
+    return mapProviderApiKeys(merged, (apiKey, key) =>
+      apiKey === STORED_SECRET_PLACEHOLDER ? stored[key].apiKey : apiKey,
+    )
   }
 
   setLLMRefineConfig(config: Partial<LLMRefineConfig>): void {
-    const stored = this.store.get('llmRefine', defaultConfig.llmRefine)
-    const current = normalizeLLMRefineConfig(stored)
-    const merged = normalizeLLMRefineConfig({
-      ...current,
-      ...config,
-      openai: {
-        ...current.openai,
-        ...(config.openai ?? {}),
-      },
-      anthropic: {
-        ...current.anthropic,
-        ...(config.anthropic ?? {}),
-      },
-      deepseek: {
-        ...current.deepseek,
-        ...(config.deepseek ?? {}),
-      },
-      openrouter: {
-        ...current.openrouter,
-        ...(config.openrouter ?? {}),
-      },
-      tokendance: {
-        ...current.tokendance,
-        ...(config.tokendance ?? {}),
-      },
-      custom: {
-        ...current.custom,
-        ...(config.custom ?? {}),
-      },
-    })
-    this.store.set('llmRefine', this.prepareLLMRefineConfigForStorage(merged, stored))
+    const stored = normalizeLLMRefineConfig(this.store.get('llmRefine', defaultConfig.llmRefine))
+    const merged = mergeProviderConfigs(stored, config)
+    this.store.set(
+      'llmRefine',
+      mapProviderApiKeys(merged, (apiKey, key) =>
+        this.prepareKeyForStorage(apiKey, stored[key].apiKey),
+      ),
+    )
   }
 
   isDictationProcessingEnabled(): boolean {
@@ -489,8 +298,7 @@ export class ConfigManager {
   }
 
   setHotkeyConfig(config: Partial<HotkeyConfig>): void {
-    const current = this.getHotkeyConfig()
-    this.store.set('hotkey', { ...current, ...config })
+    this.store.set('hotkey', { ...this.getHotkeyConfig(), ...config })
   }
 
   getTranslationConfig(): TranslationConfig {
@@ -503,12 +311,7 @@ export class ConfigManager {
   }
 
   setTranslationConfig(config: Partial<TranslationConfig>): void {
-    const current = this.getTranslationConfig()
-    this.store.set('translation', { ...current, ...config })
-  }
-
-  reset(): void {
-    this.store.clear()
+    this.store.set('translation', { ...this.getTranslationConfig(), ...config })
   }
 }
 

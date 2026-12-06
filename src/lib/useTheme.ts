@@ -66,7 +66,6 @@ function applyThemeWithoutTransitions(theme: Theme) {
 export function useTheme(): {
   theme: Theme
   setTheme: (theme: Theme) => void
-  toggle: () => void
 } {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme)
   const themeRef = useRef(theme)
@@ -85,9 +84,5 @@ export function useTheme(): {
     setThemeState(next)
   }, [])
 
-  const toggle = useCallback(() => {
-    setTheme(themeRef.current === 'dark' ? 'light' : 'dark')
-  }, [setTheme])
-
-  return { theme, setTheme, toggle }
+  return { theme, setTheme }
 }

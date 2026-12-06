@@ -1,2 +1,2 @@
-export { parseAccelerator, keyToUiohookCode } from './parser'
+export { parseAccelerator, type UiohookKeyMap } from './parser'
 export { registerGlobalHotkeys } from './ptt-handler'

@@ -32,7 +32,15 @@ const METRICS: TrendMetric[] = ['characters', 'sessions', 'durationMs']
 
 export default function InteractiveCharts({ days }: InteractiveChartsProps) {
   const { t } = useTranslation()
-  const { locale, formatNumber, formatDuration } = useStatFormatters()
+  const { locale, formatNumber, formatCompact, formatDuration } = useStatFormatters()
+  const percentFormatter = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
+    [locale],
+  )
+  const fullDateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }),
+    [locale],
+  )
   const [range, setRange] = useState<number | 'all'>(30)
   const [metric, setMetric] = useState<TrendMetric>('characters')
   const [endKey, setEndKey] = useState('')
@@ -81,12 +89,7 @@ export default function InteractiveCharts({ days }: InteractiveChartsProps) {
           ? { year: '2-digit', month: 'short' }
           : { month: 'short', day: 'numeric' },
     )
-  const fullDate = (key: string) =>
-    new Date(`${key}T12:00:00`).toLocaleDateString(locale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    })
+  const fullDate = (key: string) => fullDateFormatter.format(new Date(`${key}T12:00:00`))
   const chartPoints = chart.points.map((point) => ({
     ...point,
     currentValue: metric === 'durationMs' ? point.durationMs / 60000 : point[metric],
@@ -96,7 +99,7 @@ export default function InteractiveCharts({ days }: InteractiveChartsProps) {
   const changeLabel =
     change === null
       ? t(current > 0 ? 'home.analytics.noBaseline' : 'home.analytics.noActivity')
-      : `${change > 0 ? '+' : ''}${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(change)}%`
+      : `${change > 0 ? '+' : ''}${percentFormatter.format(change)}%`
 
   return (
     <section
@@ -230,16 +233,7 @@ export default function InteractiveCharts({ days }: InteractiveChartsProps) {
           )}
         </div>
       </div>
-      <ChartContainer
-        config={{
-          currentValue: { label: periodLabel, color: 'var(--primary)' },
-          previousValue: {
-            label: t('home.analytics.previous'),
-            color: 'var(--analytics-comparison)',
-          },
-        }}
-        className="analytics-plot mt-2 aspect-auto h-[200px] w-full"
-      >
+      <ChartContainer className="analytics-plot mt-2 aspect-auto h-[200px] w-full">
         <ComposedChart
           accessibilityLayer
           data={chartPoints}
@@ -259,12 +253,7 @@ export default function InteractiveCharts({ days }: InteractiveChartsProps) {
             tickLine={false}
             axisLine={false}
             allowDecimals={metric === 'durationMs'}
-            tickFormatter={(amount: number) =>
-              new Intl.NumberFormat(locale, {
-                notation: 'compact',
-                maximumFractionDigits: 1,
-              }).format(amount)
-            }
+            tickFormatter={(amount: number) => formatCompact(amount)}
           />
           <Tooltip
             cursor={{ fill: 'var(--primary)', fillOpacity: 0.05 }}

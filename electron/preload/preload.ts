@@ -1,212 +1,92 @@
-import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
+  type AppConfig,
   type ASRMode,
-  type OverlayState,
+  type AudioChunkPayload,
+  type ConfigSecretRequest,
   type HistoryPageRequest,
   type HistoryPageResult,
   type HistorySummary,
-  type AppConfig,
-  type ConfigSecretRequest,
-  type UpdateInfo,
-  type LogEntryPayload,
-  type LogTailOptions,
+  type HostCapabilities,
   type LanguageSnapshot,
+  type LinuxIntegrationStatus,
   type LLMRefineConfig,
   type LocalASRDownloadProgress,
   type LocalASRStatus,
-  type HostCapabilities,
-  type LinuxIntegrationStatus,
-  type RefineConnectionResult,
-  type TokenDanceAuthResult,
+  type LogEntryPayload,
+  type LogTailOptions,
+  type OverlayState,
   type RecordingStartPayload,
   type RecordingStopPayload,
   type RecordingStopRequest,
-  type AudioChunkPayload,
+  type RefineConnectionResult,
   type StreamingAudioEndPayload,
   type StreamingAudioFramePayload,
+  type TokenDanceAuthResult,
+  type UpdateInfo,
 } from '../shared/types'
 
-// 定义暴露给渲染进程的API接口
-export interface ElectronAPI {
-  // 系统信息
-  platform: string
-
-  // 配置相关
-  getConfig: () => Promise<AppConfig>
-  setConfig: (config: Partial<AppConfig>) => Promise<void>
-  getConfigSecret: (request: ConfigSecretRequest) => Promise<string>
-  testRefineConnection: (config: LLMRefineConfig) => Promise<RefineConnectionResult>
-  connectTokenDance: () => Promise<TokenDanceAuthResult>
-  getLocalASRStatus: () => Promise<LocalASRStatus>
-  downloadLocalASR: () => Promise<LocalASRStatus>
-  deleteLocalASR: () => Promise<LocalASRStatus>
-  onLocalASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) => () => void
-  getStreamingASRStatus: () => Promise<LocalASRStatus>
-  downloadStreamingASR: () => Promise<LocalASRStatus>
-  deleteStreamingASR: () => Promise<LocalASRStatus>
-  onStreamingASRDownloadProgress: (
-    callback: (progress: LocalASRDownloadProgress) => void,
-  ) => () => void
-  openASRModelDirectory: (mode: ASRMode) => Promise<void>
-  getHostCapabilities: () => Promise<HostCapabilities>
-  getAppLanguage: () => Promise<LanguageSnapshot>
-  onAppLanguageChanged: (callback: (snapshot: LanguageSnapshot) => void) => () => void
-  getLinuxIntegrationStatus: () => Promise<LinuxIntegrationStatus>
-  installLinuxIntegration: () => Promise<LinuxIntegrationStatus>
-  removeLinuxIntegration: () => Promise<LinuxIntegrationStatus>
-
-  // 录音会话相关
-  startSession: () => Promise<void>
-  stopSession: (request: RecordingStopRequest) => Promise<void>
-  getSessionStatus: () => Promise<string>
-
-  // 历史记录相关
-  getHistory: (request: HistoryPageRequest) => Promise<HistoryPageResult>
-  getHistorySummary: () => Promise<HistorySummary>
-  clearHistory: () => Promise<void>
-  deleteHistoryItem: (id: string) => Promise<void>
-
-  // 快捷键相关
-  registerHotkey: (accelerator: string) => Promise<boolean>
-  unregisterHotkey: (accelerator: string) => Promise<void>
-
-  // 事件监听
-  onSessionStatus: (callback: (status: string) => void) => () => void
-  onTranscription: (callback: (text: string) => void) => () => void
-  onError: (callback: (error: string) => void) => () => void
-
-  onStartRecording: (callback: (payload: RecordingStartPayload) => void) => () => void
-  onStopRecording: (callback: (payload: RecordingStopPayload) => void) => () => void
-  sendAudioChunk: (payload: AudioChunkPayload) => void
-  sendStreamingAudioFrame: (payload: StreamingAudioFramePayload) => void
-  sendStreamingAudioEnd: (payload: StreamingAudioEndPayload) => void
-  sendError: (error: string, sessionId?: string) => void
-  recordingStopped: (sessionId: string) => void
-  microphoneFallback: (sessionId: string, label: string) => void
-  cancelASRDownload: (mode: ASRMode) => Promise<void>
-  sendAudioLevel: (level: number) => void
-
-  onOverlayUpdate: (callback: (state: OverlayState) => void) => () => void
-  onAudioLevel: (callback: (level: number) => void) => () => void
-
-  // Overlay mouse event handling
-  setIgnoreMouseEvents: (ignore: boolean, options?: { forward?: boolean }) => void
-
-  // 更新相关
-  checkForUpdates: () => Promise<UpdateInfo>
-  getUpdateStatus: () => Promise<UpdateInfo | null>
-  getAppVersion: () => Promise<string>
-  openExternal: (url: string) => Promise<void>
-
-  // 取消会话 (来自 main 分支的新功能)
-  cancelSession: () => Promise<void>
-
-  // 日志相关 (来自我们分支的新功能)
-  getLogTail: (options?: LogTailOptions) => Promise<string>
-  openLogFolder: () => Promise<void>
-  log: (entry: LogEntryPayload) => void
+function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, payload: T) => callback(payload)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
 }
 
-// 暴露安全的API到渲染进程
-contextBridge.exposeInMainWorld('electronAPI', {
-  // 系统信息
+const electronAPI = {
   platform: process.platform,
 
-  // 配置相关
-  getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
-  setConfig: (config: Partial<AppConfig>) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET, config),
-  getConfigSecret: (request: ConfigSecretRequest) =>
+  // Config & ASR
+  getConfig: (): Promise<AppConfig> => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
+  setConfig: (config: Partial<AppConfig>): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET, config),
+  getConfigSecret: (request: ConfigSecretRequest): Promise<string> =>
     ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SECRET_GET, request),
-  testRefineConnection: (config: LLMRefineConfig) =>
+  testRefineConnection: (config: LLMRefineConfig): Promise<RefineConnectionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CONFIG_REFINE_TEST, config),
-  connectTokenDance: () => ipcRenderer.invoke(IPC_CHANNELS.TOKENDANCE_AUTH_CONNECT),
-  getLocalASRStatus: () => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_STATUS),
-  downloadLocalASR: () => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD),
-  deleteLocalASR: () => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_DELETE),
-  onLocalASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) => {
-    const listener = (_event: IpcRendererEvent, progress: LocalASRDownloadProgress) => {
-      callback(progress)
-    }
-    ipcRenderer.on(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD_PROGRESS, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD_PROGRESS, listener)
-  },
-  getStreamingASRStatus: () => ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_STATUS),
-  downloadStreamingASR: () => ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD),
-  deleteStreamingASR: () => ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_DELETE),
-  onStreamingASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) => {
-    const listener = (_event: IpcRendererEvent, progress: LocalASRDownloadProgress) => {
-      callback(progress)
-    }
-    ipcRenderer.on(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD_PROGRESS, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD_PROGRESS, listener)
-  },
-  openASRModelDirectory: (mode: ASRMode) =>
+  connectTokenDance: (): Promise<TokenDanceAuthResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TOKENDANCE_AUTH_CONNECT),
+  getLocalASRStatus: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_STATUS),
+  downloadLocalASR: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD),
+  deleteLocalASR: (): Promise<LocalASRStatus> => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_DELETE),
+  onLocalASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) =>
+    subscribe(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD_PROGRESS, callback),
+  getStreamingASRStatus: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_STATUS),
+  downloadStreamingASR: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD),
+  deleteStreamingASR: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_DELETE),
+  onStreamingASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) =>
+    subscribe(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD_PROGRESS, callback),
+  cancelASRDownload: (mode: ASRMode): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASR_DOWNLOAD_CANCEL, mode),
+  openASRModelDirectory: (mode: ASRMode): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.ASR_MODEL_DIRECTORY_OPEN, mode),
-  getHostCapabilities: () => ipcRenderer.invoke(IPC_CHANNELS.HOST_CAPABILITIES_GET),
-  getAppLanguage: () => ipcRenderer.invoke(IPC_CHANNELS.APP_LANGUAGE_GET),
-  onAppLanguageChanged: (callback: (snapshot: LanguageSnapshot) => void) => {
-    const listener = (_event: IpcRendererEvent, snapshot: LanguageSnapshot) => callback(snapshot)
-    ipcRenderer.on(IPC_CHANNELS.APP_LANGUAGE_CHANGED, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.APP_LANGUAGE_CHANGED, listener)
-  },
-  getLinuxIntegrationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_STATUS),
-  installLinuxIntegration: () => ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_INSTALL),
-  removeLinuxIntegration: () => ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_REMOVE),
+  getHostCapabilities: (): Promise<HostCapabilities> =>
+    ipcRenderer.invoke(IPC_CHANNELS.HOST_CAPABILITIES_GET),
+  getAppLanguage: (): Promise<LanguageSnapshot> =>
+    ipcRenderer.invoke(IPC_CHANNELS.APP_LANGUAGE_GET),
+  onAppLanguageChanged: (callback: (snapshot: LanguageSnapshot) => void) =>
+    subscribe(IPC_CHANNELS.APP_LANGUAGE_CHANGED, callback),
+  getLinuxIntegrationStatus: (): Promise<LinuxIntegrationStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_STATUS),
+  installLinuxIntegration: (): Promise<LinuxIntegrationStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_INSTALL),
+  removeLinuxIntegration: (): Promise<LinuxIntegrationStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LINUX_INTEGRATION_REMOVE),
 
-  // 录音会话相关
-  startSession: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_START),
-  stopSession: (request: RecordingStopRequest) =>
+  // Recording session
+  stopSession: (request: RecordingStopRequest): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_STOP, request),
-  getSessionStatus: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STATUS),
-
-  // 历史记录相关
-  getHistory: (request: HistoryPageRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.HISTORY_GET, request),
-  getHistorySummary: () => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_SUMMARY),
-  clearHistory: () => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_CLEAR),
-  deleteHistoryItem: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_DELETE, id),
-
-  // 快捷键相关
-  registerHotkey: (accelerator: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.HOTKEY_REGISTER, accelerator),
-  unregisterHotkey: (accelerator: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.HOTKEY_UNREGISTER, accelerator),
-
-  // 事件监听
-  onSessionStatus: (callback: (status: string) => void) => {
-    const listener = (_event: IpcRendererEvent, status: string) => callback(status)
-    ipcRenderer.on(IPC_CHANNELS.SESSION_STATUS, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.SESSION_STATUS, listener)
-  },
-  onTranscription: (callback: (text: string) => void) => {
-    const listener = (_event: IpcRendererEvent, text: string) => callback(text)
-    ipcRenderer.on('transcription:result', listener)
-    return () => ipcRenderer.removeListener('transcription:result', listener)
-  },
-  onError: (callback: (error: string) => void) => {
-    const listener = (_event: IpcRendererEvent, error: string) => callback(error)
-    ipcRenderer.on('error', listener)
-    return () => ipcRenderer.removeListener('error', listener)
-  },
-
-  // [NEW] Audio Recording (Main -> Renderer)
-  onStartRecording: (callback: (payload: RecordingStartPayload) => void) => {
-    const listener = (_event: IpcRendererEvent, payload: RecordingStartPayload) => {
-      console.log('[Preload] Received SESSION_START')
-      callback(payload)
-    }
-    ipcRenderer.on(IPC_CHANNELS.SESSION_START, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.SESSION_START, listener)
-  },
-  onStopRecording: (callback: (payload: RecordingStopPayload) => void) => {
-    const listener = (_event: IpcRendererEvent, payload: RecordingStopPayload) => {
-      callback(payload)
-    }
-    ipcRenderer.on(IPC_CHANNELS.SESSION_STOP, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.SESSION_STOP, listener)
-  },
-
+  getSessionStatus: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STATUS),
+  cancelSession: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_SESSION),
+  onStartRecording: (callback: (payload: RecordingStartPayload) => void) =>
+    subscribe(IPC_CHANNELS.SESSION_START, callback),
+  onStopRecording: (callback: (payload: RecordingStopPayload) => void) =>
+    subscribe(IPC_CHANNELS.SESSION_STOP, callback),
   sendAudioChunk: (payload: AudioChunkPayload) => {
     ipcRenderer.send(IPC_CHANNELS.AUDIO_DATA, payload)
   },
@@ -217,43 +97,51 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.send(IPC_CHANNELS.STREAMING_AUDIO_END, payload)
   },
   sendError: (error: string, sessionId?: string) => {
-    ipcRenderer.send('error', error, sessionId)
+    ipcRenderer.send(IPC_CHANNELS.ERROR, error, sessionId)
   },
-  recordingStopped: (sessionId: string) =>
-    ipcRenderer.send(IPC_CHANNELS.RECORDING_STOPPED, sessionId),
-  microphoneFallback: (sessionId: string, label: string) =>
-    ipcRenderer.send(IPC_CHANNELS.MICROPHONE_FALLBACK, sessionId, label),
-  cancelASRDownload: (mode: ASRMode) => ipcRenderer.invoke(IPC_CHANNELS.ASR_DOWNLOAD_CANCEL, mode),
+  recordingStopped: (sessionId: string) => {
+    ipcRenderer.send(IPC_CHANNELS.RECORDING_STOPPED, sessionId)
+  },
+  microphoneFallback: (sessionId: string, label: string) => {
+    ipcRenderer.send(IPC_CHANNELS.MICROPHONE_FALLBACK, sessionId, label)
+  },
   sendAudioLevel: (level: number) => {
     ipcRenderer.send(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, level)
   },
 
-  onOverlayUpdate: (callback: (state: OverlayState) => void) => {
-    const listener = (_event: any, state: OverlayState) => callback(state)
-    ipcRenderer.on(IPC_CHANNELS.OVERLAY_UPDATE, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.OVERLAY_UPDATE, listener)
-  },
-  onAudioLevel: (callback: (level: number) => void) => {
-    const listener = (_event: any, level: number) => callback(level)
-    ipcRenderer.on(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, listener)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, listener)
-  },
-
+  // Overlay HUD
+  onOverlayUpdate: (callback: (state: OverlayState) => void) =>
+    subscribe(IPC_CHANNELS.OVERLAY_UPDATE, callback),
+  onAudioLevel: (callback: (level: number) => void) =>
+    subscribe(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, callback),
   setIgnoreMouseEvents: (ignore: boolean, options?: { forward?: boolean }) => {
-    ipcRenderer.send('set-ignore-mouse-events', ignore, options)
+    ipcRenderer.send(IPC_CHANNELS.OVERLAY_IGNORE_MOUSE, ignore, options)
   },
 
-  // 更新相关
-  checkForUpdates: () => ipcRenderer.invoke(IPC_CHANNELS.CHECK_FOR_UPDATES),
-  getUpdateStatus: () => ipcRenderer.invoke(IPC_CHANNELS.GET_UPDATE_STATUS),
-  getAppVersion: () => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
-  openExternal: (url: string) => ipcRenderer.invoke(IPC_CHANNELS.OPEN_EXTERNAL, url),
+  // History
+  getHistory: (request: HistoryPageRequest): Promise<HistoryPageResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.HISTORY_GET, request),
+  getHistorySummary: (): Promise<HistorySummary> =>
+    ipcRenderer.invoke(IPC_CHANNELS.HISTORY_SUMMARY),
+  clearHistory: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_CLEAR),
+  deleteHistoryItem: (id: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.HISTORY_DELETE, id),
 
-  // 取消会话 (来自 main 分支的新功能)
-  cancelSession: () => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_SESSION),
+  // Updates
+  checkForUpdates: (): Promise<UpdateInfo> => ipcRenderer.invoke(IPC_CHANNELS.CHECK_FOR_UPDATES),
+  getUpdateStatus: (): Promise<UpdateInfo | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GET_UPDATE_STATUS),
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.OPEN_EXTERNAL, url),
 
-  // 日志相关 (来自我们分支的新功能)
-  getLogTail: (options?: LogTailOptions) => ipcRenderer.invoke(IPC_CHANNELS.LOG_GET_TAIL, options),
-  openLogFolder: () => ipcRenderer.invoke(IPC_CHANNELS.LOG_OPEN_FOLDER),
-  log: (entry: LogEntryPayload) => ipcRenderer.send(IPC_CHANNELS.LOG_WRITE, entry),
-} as ElectronAPI)
+  // Logs
+  getLogTail: (options?: LogTailOptions): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LOG_GET_TAIL, options),
+  openLogFolder: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.LOG_OPEN_FOLDER),
+  log: (entry: LogEntryPayload) => {
+    ipcRenderer.send(IPC_CHANNELS.LOG_WRITE, entry)
+  },
+}
+
+export type ElectronAPI = typeof electronAPI
+
+contextBridge.exposeInMainWorld('electronAPI', electronAPI)

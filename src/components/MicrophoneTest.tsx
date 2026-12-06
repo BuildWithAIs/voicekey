@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './ui/button'
 
@@ -9,31 +9,33 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
   const [message, setMessage] = useState('')
   const cleanup = useRef<() => void>(() => undefined)
   const generation = useRef(0)
-  const stop = () => {
-    generation.current++
+
+  const stop = useCallback(() => {
+    generation.current += 1
     cleanup.current()
     cleanup.current = () => undefined
     setTesting(false)
     setLevel(0)
-  }
+  }, [])
+
   useEffect(() => {
-    generation.current++
-    cleanup.current()
-    setTesting(false)
-    setLevel(0)
+    stop()
     return () => {
-      generation.current++
+      generation.current += 1
       cleanup.current()
+      cleanup.current = () => undefined
     }
-  }, [deviceId])
+  }, [deviceId, stop])
+
   const start = async () => {
     stop()
     const token = generation.current
     setTesting(true)
     setMessage('')
     try {
-      if ((await window.electronAPI.getSessionStatus()) !== 'idle')
+      if ((await window.electronAPI.getSessionStatus()) !== 'idle') {
         throw new Error(t('errors.asrBusy'))
+      }
       if (token !== generation.current) return
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: deviceId ? { deviceId: { exact: deviceId } } : true,
@@ -43,7 +45,6 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
         return
       }
       const context = new AudioContext()
-      // Install cleanup before connecting the graph, including failure paths.
       cleanup.current = () => {
         stream.getTracks().forEach((track) => track.stop())
         void context.close()
@@ -88,6 +89,7 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
       setMessage(error instanceof Error ? error.message : t('common.unknownError'))
     }
   }
+
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <Button size="sm" variant="outline" onClick={() => (testing ? stop() : void start())}>

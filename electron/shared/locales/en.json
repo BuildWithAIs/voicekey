@@ -1,8 +1,7 @@
 {
   "app": {
     "name": "Voice Key",
-    "tagline": "Speak to type",
-    "version": "Version {{version}}"
+    "tagline": "Speak to type"
   },
   "theme": {
     "light": "Light",
@@ -17,73 +16,23 @@
   "common": {
     "cancel": "Cancel",
     "loading": "Loading...",
-    "loadingHistory": "Loading history",
     "allTime": "All time",
-    "today": "Today",
-    "range": "Range",
     "unknownError": "Unknown error"
   },
   "home": {
-    "title": "Speak naturally, write perfectly",
-    "eyebrow": "Overview",
-    "subtitle": "Hold the hotkey and speak — let go to inject the text at your cursor.",
     "charUnit": "chars",
-    "recent7": "Last 7 days",
-    "greeting": {
-      "morning": "Good morning",
-      "afternoon": "Good afternoon",
-      "evening": "Good evening",
-      "night": "Working late"
-    },
     "hero": {
-      "standby": "Ready to listen",
-      "holdToTalk": "Hold to talk",
-      "holdHint": "Hold the key in any app — speak, and get text"
+      "holdToTalk": "Hold to talk"
     },
     "stats": {
-      "totalCharacters": "Total characters recognized",
-      "totalAudio": "Total audio duration",
-      "recentChange": "+{{value}} in {{range}}",
-      "todaySessions": "Today's sessions",
-      "todayDuration": "Today's duration",
-      "todayCharacters": "Today's characters",
-      "activeDays": "Active days",
-      "activeDaysHint": "Days you dictated",
-      "peakDay": "Peak day",
-      "peakDayValue": "{{date}} · {{value}} chars"
-    },
-    "range": {
-      "option_one": "Last day",
-      "option_other": "Last {{count}} days",
-      "label_one": "the last day",
-      "label_other": "the last {{count}} days",
-      "title_one": "Last day",
-      "title_other": "Last {{count}} days"
+      "activeDays": "Active days"
     },
     "chart": {
-      "title": "Voice input trend",
-      "description": "Characters entered by voice each day",
-      "ariaLabel": "Voice input trend",
-      "seriesLabel": "Characters",
       "days": "{{count}}d",
-      "rangeSelectAriaLabel": "Select time range",
-      "rangePlaceholder": "Last 3 months"
-    },
-    "summary": {
-      "avgPerDay": "Avg per day",
-      "peakDay": "Peak day",
-      "peakDayValue": "{{date}} - {{value}}",
-      "noActivity": "No activity yet"
-    },
-    "change": {
-      "notEnough": "Not enough data",
-      "noActivity": "No activity yet",
-      "newActivity": "New activity",
-      "vsPrior": "{{value}} vs prior"
+      "rangeSelectAriaLabel": "Select time range"
     },
     "achievement": {
       "title": "Voice input overview",
-      "subtitle": "Your cumulative achievements",
       "total": "Total voice input",
       "audio": "Total recording time",
       "dayUnit": "days",
@@ -127,7 +76,6 @@
       "active": "Active days",
       "average": "Daily average",
       "details": "View daily details",
-      "hideDetails": "Hide daily details",
       "daily": "Daily details",
       "emptyPeriod": "No data for this metric in this period. Try a different date range.",
       "columns": {
@@ -223,16 +171,12 @@
     "llmRefineConfig": "Text Refinement",
     "llmRefineEnabled": "Enable refinement",
     "llmRefineEnabledHelp": "Clean up, polish, and structure transcription text before it is injected.",
-    "llmRefineManualHelp": "Enter the Base URL, model, and API key to enable text refinement.",
     "translateOutput": "Translate after dictation",
     "translateOutputHelp": "After dictation, clean up the transcript and translate it into the target language. Refinement can stay off.",
     "refineEndpoint": "Refinement Base URL",
     "refineEndpointPlaceholder": "https://api.openai.com/v1",
-    "refineEndpointHelp": "Only the Base URL is needed. Do not include /chat/completions; the app adds that path automatically.",
     "refineModel": "Model",
     "refineModelPlaceholder": "gpt-4.1-mini",
-    "refineModelTipTitle": "Model Recommendation",
-    "refineModelHelp": "This mainly edits, polishes, and structures speech transcripts. Mini or lite tiers are typically faster and cheaper, and are recommended.",
     "refineApiKey": "API Key",
     "refineApiKeyPlaceholder": "Enter your API Key",
     "deepSeekApiKeyPlaceholder": "Enter your DeepSeek API Key",
@@ -291,7 +235,6 @@
     "localAsr": {
       "title": "Standard recognition",
       "help": "Transcribes the complete recording after release. Auto-detects Mandarin, English, Cantonese, Japanese and Korean. Compact model for everyday dictation.",
-      "ready": "Ready",
       "download": "Download model",
       "downloading": "Downloading...",
       "downloadComplete": "Model downloaded. Select it to use for recognition.",
@@ -311,7 +254,6 @@
       "title": "Realtime recognition",
       "help": "Chinese and English live text with native punctuation and casing; requires more computing resources.",
       "downloadConfirmWeak": "This computer has about {{cpu}} cores and {{memory}} GB of memory, below the recommended 6 cores and 16 GB. Realtime recognition may stutter. Download anyway?",
-      "ready": "Ready",
       "download": "Download model",
       "downloading": "Downloading...",
       "downloadComplete": "Model downloaded. Select it to use for recognition.",
@@ -330,16 +272,12 @@
     "languagePlaceholder": "Select language",
     "languageChinese": "Chinese (中文)",
     "languageEnglish": "English",
-    "saveConfig": "Save Settings",
-    "savingConfig": "Saving...",
     "autoSave": {
       "saving": "Saving changes...",
       "saved": "Changes saved",
       "error": "Couldn't save changes: {{message}}"
     },
     "result": {
-      "saveSuccess": "Settings saved successfully!",
-      "saveError": "Failed to save: {{message}}",
       "refineConfigRequired": "Complete the model connection settings first",
       "refineConnectionSuccess": "Connection successful!",
       "refineConnectionFailed": "Connection failed.",
@@ -348,10 +286,8 @@
       "refineConnectionBeforeEnableFailed": "The model connection could not be verified. Check the model and API key, then try again.",
       "hotkeyInvalid": "Please fix the hotkey settings before saving."
     },
-    "saveNotice": "Changes take effect after you click Save Settings (language changes apply immediately).",
     "translation": {
       "title": "Translation",
-      "description": "Translate selected text anywhere using a hotkey. Uses your model connection and prioritizes natural native phrasing over literal word order.",
       "enable": "Enable translation hotkey",
       "enableHelp": "Translate selected text with the hotkey. This is independent of dictation translation.",
       "targetLanguage": "Target language",
@@ -394,8 +330,6 @@
     "translateHint": "Select text in any app and press this hotkey to translate it",
     "reset": "Reset to default",
     "cancel": "Cancel",
-    "save": "Save changes",
-    "saving": "Saving...",
     "loading": "Loading settings...",
     "recording": "Recording...",
     "record": "Record",
@@ -408,15 +342,10 @@
       "modifierOnly": "Hotkey must include a non-modifier key"
     },
     "toast": {
-      "loadFailed": "Failed to load settings",
       "invalid": "Invalid hotkey",
       "conflict": "Hotkey conflict",
       "duplicate": "Hotkey duplicated",
       "duplicateDesc": "The two hotkeys cannot be the same",
-      "fix": "Please fix the hotkey configuration",
-      "updated": "Hotkeys updated",
-      "updatedDesc": "New hotkeys take effect immediately",
-      "saveFailed": "Save failed",
       "reset": "Reset to default",
       "resetDesc": "Click save to apply changes"
     }
@@ -425,8 +354,6 @@
     "title": "History",
     "eyebrow": "Dictation history",
     "clearTitle": "Clear all",
-    "groupCount_one": "{{formattedCount}} item",
-    "groupCount_other": "{{formattedCount}} items",
     "detailPlaceholder": "Select a record on the left to read it in full",
     "detail": {
       "chars": "Characters",
@@ -467,22 +394,16 @@
     "retention": "Kept on this device indefinitely"
   },
   "hud": {
-    "finish": "Finish",
     "cancel": "Cancel",
     "listening": "Listening",
     "thinking": "Thinking...",
     "transcribing": "Transcribing",
     "refining": "Refining",
-    "stepTranscribing": "Transcribe",
-    "stepRefining": "Refine",
     "translating": "Translating...",
-    "stepTranslating": "Translate",
-    "translated": "Translated",
     "noTextSelected": "No text selected",
     "translationError": "Translation failed",
     "translationEmpty": "Translation returned empty text",
     "refineConfigIncomplete": "LLM Refine config is incomplete",
-    "done": "Done",
     "injected": "Inserted",
     "error": "Error",
     "errorFallback": "Something went wrong",
@@ -523,10 +444,6 @@
     "seconds_one": "{{formattedCount}} sec",
     "seconds_other": "{{formattedCount}} secs",
     "hoursMinutes": "{{hours}} {{minutes}}"
-  },
-  "units": {
-    "characters_one": "{{formattedCount}} char",
-    "characters_other": "{{formattedCount}} chars"
   },
   "dictionary": {
     "title": "User dictionary",

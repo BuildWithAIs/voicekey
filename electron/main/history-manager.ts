@@ -3,6 +3,8 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import Store from 'electron-store'
+import { countCharacters } from '../shared/constants'
+import { isRecord } from '../shared/llm-config'
 import type {
   HistoryDay,
   HistoryItem,
@@ -45,13 +47,43 @@ const PAGE_SIZE = 50
 const LEGACY_FILENAME = 'voice-key-history.json'
 const DATABASE_FILENAME = 'voice-key-history.sqlite'
 
-function countCharacters(text: string): number {
-  return text.replace(/\s+/g, '').length
-}
-
 function dateKey(timestamp: number): string {
   const date = new Date(timestamp)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function getTodayRange(now: number) {
+  const today = new Date(now)
+  return {
+    recentCutoff: now - 7 * MS_PER_DAY,
+    todayStart: new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime(),
+    tomorrowStart: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime(),
+  }
+}
+
+function runInTransaction(db: DatabaseSync, fn: () => void): void {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    fn()
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+function getMeta(db: DatabaseSync, key: string): string | undefined {
+  return (
+    db.prepare('SELECT value FROM history_meta WHERE key = ?').get(key) as
+      | { value: string }
+      | undefined
+  )?.value
+}
+
+function setMeta(db: DatabaseSync, key: string, value: string): void {
+  db.prepare(
+    'INSERT INTO history_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(key, value)
 }
 
 function toItem(row: HistoryRow): HistoryItem {
@@ -64,36 +96,31 @@ function toItem(row: HistoryRow): HistoryItem {
 }
 
 function validateLegacyItems(raw: unknown): HistoryItem[] {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error('Invalid legacy history structure')
-  }
+  if (!isRecord(raw)) throw new Error('Invalid legacy history structure')
   const value = 'items' in raw ? raw.items : []
   if (!Array.isArray(value)) throw new Error('Invalid legacy history items')
 
   const ids = new Set<string>()
   return value.map((candidate: unknown) => {
-    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
-      throw new Error('Invalid legacy history item')
-    }
-    const item = candidate as Record<string, unknown>
+    if (!isRecord(candidate)) throw new Error('Invalid legacy history item')
     if (
-      typeof item.id !== 'string' ||
-      item.id.length === 0 ||
-      ids.has(item.id) ||
-      typeof item.text !== 'string' ||
-      !Number.isSafeInteger(item.timestamp) ||
-      !Number.isFinite(new Date(item.timestamp as number).getTime()) ||
-      (item.duration !== undefined &&
-        (!Number.isSafeInteger(item.duration) || (item.duration as number) < 0))
+      typeof candidate.id !== 'string' ||
+      candidate.id.length === 0 ||
+      ids.has(candidate.id) ||
+      typeof candidate.text !== 'string' ||
+      !Number.isSafeInteger(candidate.timestamp) ||
+      !Number.isFinite(new Date(candidate.timestamp as number).getTime()) ||
+      (candidate.duration !== undefined &&
+        (!Number.isSafeInteger(candidate.duration) || (candidate.duration as number) < 0))
     ) {
       throw new Error('Invalid legacy history item fields')
     }
-    ids.add(item.id)
+    ids.add(candidate.id)
     return {
-      id: item.id,
-      text: item.text,
-      timestamp: item.timestamp as number,
-      ...(item.duration === undefined ? {} : { duration: item.duration as number }),
+      id: candidate.id,
+      text: candidate.text,
+      timestamp: candidate.timestamp as number,
+      ...(candidate.duration === undefined ? {} : { duration: candidate.duration as number }),
     }
   })
 }
@@ -152,16 +179,12 @@ export class HistoryManager {
         throw new Error(`Unsupported history database version: ${version}`)
       }
 
-      const migrated = db
-        .prepare("SELECT value FROM history_meta WHERE key = 'legacy_imported'")
-        .get() as { value: string } | undefined
-      if (migrated?.value !== '1') throw new Error('History migration marker is missing')
+      if (getMeta(db, 'legacy_imported') !== '1') {
+        throw new Error('History migration marker is missing')
+      }
       // An older app may have written the JSON again after the first migration.
       if (version === 1 && existsSync(this.legacyPath)) this.importLegacyChanges(db)
-      const cleanupPending = db
-        .prepare("SELECT value FROM history_meta WHERE key = 'legacy_cleanup_pending'")
-        .get() as { value: string } | undefined
-      if (version === 0 || cleanupPending?.value === '1') {
+      if (version === 0 || getMeta(db, 'legacy_cleanup_pending') === '1') {
         const check = db.prepare('PRAGMA quick_check').get() as { quick_check: string }
         if (check.quick_check !== 'ok') throw new Error('History database integrity check failed')
       }
@@ -203,8 +226,7 @@ export class HistoryManager {
     const legacy = legacyExists ? this.readLegacyItems() : null
     const retained = legacy?.items ?? []
 
-    db.exec('BEGIN IMMEDIATE')
-    try {
+    runInTransaction(db, () => {
       db.exec(`
         CREATE TABLE history_items (
           sequence INTEGER PRIMARY KEY,
@@ -218,36 +240,24 @@ export class HistoryManager {
         CREATE TABLE history_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       `)
       this.insertLegacyItems(db, retained, false)
-      db.prepare("INSERT INTO history_meta (key, value) VALUES ('legacy_imported', '1')").run()
-      db.prepare("INSERT INTO history_meta (key, value) VALUES ('legacy_cleanup_pending', ?)").run(
-        legacyExists ? '1' : '0',
-      )
+      setMeta(db, 'legacy_imported', '1')
+      setMeta(db, 'legacy_cleanup_pending', legacyExists ? '1' : '0')
       const count = (
         db.prepare('SELECT COUNT(*) AS count FROM history_items').get() as { count: number }
       ).count
       if (count !== retained.length) throw new Error('History migration count mismatch')
       db.exec('PRAGMA user_version = 1')
-      db.exec('COMMIT')
-      this.legacyDigest = legacy?.digest ?? null
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
+    })
+    this.legacyDigest = legacy?.digest ?? null
   }
 
   private importLegacyChanges(db: DatabaseSync): void {
     const { items, digest } = this.readLegacyItems()
-
-    db.exec('BEGIN IMMEDIATE')
-    try {
+    runInTransaction(db, () => {
       this.insertLegacyItems(db, items, true)
-      db.prepare("UPDATE history_meta SET value = '1' WHERE key = 'legacy_cleanup_pending'").run()
-      db.exec('COMMIT')
-      this.legacyDigest = digest
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
+      setMeta(db, 'legacy_cleanup_pending', '1')
+    })
+    this.legacyDigest = digest
   }
 
   private readLegacyItems(): { items: HistoryItem[]; digest: string } {
@@ -264,7 +274,8 @@ export class HistoryManager {
       VALUES (?, ?, ?, ?, ?)
       ${ignoreExisting ? 'ON CONFLICT(id) DO NOTHING' : ''}
     `)
-    for (const item of items.reverse()) {
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i]
       insert.run(
         item.id,
         item.text,
@@ -290,10 +301,7 @@ export class HistoryManager {
 
   private cleanupLegacyBackup(strict: boolean, discardChanges = false): void {
     if (!this.db) return
-    const pending = this.db
-      .prepare("SELECT value FROM history_meta WHERE key = 'legacy_cleanup_pending'")
-      .get() as { value: string } | undefined
-    if (pending?.value !== '1' && !existsSync(this.legacyPath)) return
+    if (getMeta(this.db, 'legacy_cleanup_pending') !== '1' && !existsSync(this.legacyPath)) return
     try {
       if (existsSync(this.legacyPath)) {
         if (
@@ -305,9 +313,7 @@ export class HistoryManager {
         }
         unlinkSync(this.legacyPath)
       }
-      this.db
-        .prepare("UPDATE history_meta SET value = '0' WHERE key = 'legacy_cleanup_pending'")
-        .run()
+      setMeta(this.db, 'legacy_cleanup_pending', '0')
       this.legacyDigest = null
     } catch (error) {
       if (strict) throw error
@@ -342,32 +348,28 @@ export class HistoryManager {
       ? `AND (timestamp_ms ${comparison} ? OR (timestamp_ms = ? AND sequence ${comparison} ?))`
       : ''
     const searchClause = query ? 'WHERE instr(history_lower(text), ?) > 0' : 'WHERE 1 = 1'
-    const statement = this.db.prepare(`
-      SELECT sequence, id, text, timestamp_ms, duration_ms
-      FROM history_items
-      ${searchClause} ${cursorClause}
-      ORDER BY timestamp_ms ${direction}, sequence ${direction}
-      LIMIT ?
-    `)
-    const queryBindings = query ? [query] : []
-    const bindings = request.cursor
-      ? [
-          ...queryBindings,
-          request.cursor.timestamp,
-          request.cursor.timestamp,
-          request.cursor.sequence,
-          PAGE_SIZE + 1,
-        ]
-      : [...queryBindings, PAGE_SIZE + 1]
-    const rows = statement.all(...bindings) as unknown as HistoryRow[]
-    const hasMore = rows.length > PAGE_SIZE
+    const bindings = [
+      ...(query ? [query] : []),
+      ...(request.cursor
+        ? [request.cursor.timestamp, request.cursor.timestamp, request.cursor.sequence]
+        : []),
+      PAGE_SIZE + 1,
+    ]
+    const rows = this.db
+      .prepare(
+        `SELECT sequence, id, text, timestamp_ms, duration_ms
+         FROM history_items ${searchClause} ${cursorClause}
+         ORDER BY timestamp_ms ${direction}, sequence ${direction}
+         LIMIT ?`,
+      )
+      .all(...bindings) as unknown as HistoryRow[]
     const page = rows.slice(0, PAGE_SIZE)
     const last = page[page.length - 1]
     return {
       items: page.map(toItem),
       total,
       totalAll,
-      ...(hasMore && last
+      ...(rows.length > PAGE_SIZE && last
         ? { nextCursor: { timestamp: last.timestamp_ms, sequence: last.sequence } }
         : {}),
     }
@@ -376,18 +378,19 @@ export class HistoryManager {
   private getLegacyPage(request: HistoryPageRequest): HistoryPageResult {
     const all = this.legacyItems()
     const query = request.query.trim().toLowerCase()
+    const newest = request.sort === 'newest'
     const matches = all
       .map((item, index) => ({ item, sequence: all.length - index }))
       .filter(({ item }) => item.text.toLowerCase().includes(query))
       .sort((a, b) =>
-        request.sort === 'newest'
+        newest
           ? b.item.timestamp - a.item.timestamp || b.sequence - a.sequence
           : a.item.timestamp - b.item.timestamp || a.sequence - b.sequence,
       )
     const cursor = request.cursor
     const remaining = cursor
       ? matches.filter(({ item, sequence }) =>
-          request.sort === 'newest'
+          newest
             ? item.timestamp < cursor.timestamp ||
               (item.timestamp === cursor.timestamp && sequence < cursor.sequence)
             : item.timestamp > cursor.timestamp ||
@@ -410,49 +413,33 @@ export class HistoryManager {
     this.requireAvailable()
     if (!this.db) return this.getLegacySummary()
 
-    const now = Date.now()
-    const today = new Date(now)
-    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
-    const tomorrowStart = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() + 1,
-    ).getTime()
+    const { recentCutoff, todayStart, tomorrowStart } = getTodayRange(Date.now())
     const row = this.db
       .prepare(
-        `
-      SELECT
-        COALESCE(SUM(character_count), 0) AS total_characters,
-        COALESCE(SUM(COALESCE(duration_ms, 0)), 0) AS total_audio_ms,
-        COALESCE(SUM(CASE WHEN timestamp_ms >= ? THEN character_count ELSE 0 END), 0) AS recent_characters,
-        COALESCE(SUM(CASE WHEN timestamp_ms >= ? THEN COALESCE(duration_ms, 0) ELSE 0 END), 0) AS recent_audio_ms,
-        COALESCE(SUM(CASE WHEN timestamp_ms >= ? AND timestamp_ms < ? THEN 1 ELSE 0 END), 0) AS today_sessions,
-        COALESCE(SUM(CASE WHEN timestamp_ms >= ? AND timestamp_ms < ? THEN COALESCE(duration_ms, 0) ELSE 0 END), 0) AS today_duration,
-        COALESCE(SUM(CASE WHEN timestamp_ms >= ? AND timestamp_ms < ? THEN character_count ELSE 0 END), 0) AS today_characters
-      FROM history_items
-    `,
+        `SELECT
+          COALESCE(SUM(character_count), 0) AS total_characters,
+          COALESCE(SUM(COALESCE(duration_ms, 0)), 0) AS total_audio_ms,
+          COALESCE(SUM(CASE WHEN timestamp_ms >= $recentCutoff THEN character_count ELSE 0 END), 0) AS recent_characters,
+          COALESCE(SUM(CASE WHEN timestamp_ms >= $recentCutoff THEN COALESCE(duration_ms, 0) ELSE 0 END), 0) AS recent_audio_ms,
+          COALESCE(SUM(CASE WHEN timestamp_ms >= $todayStart AND timestamp_ms < $tomorrowStart THEN 1 ELSE 0 END), 0) AS today_sessions,
+          COALESCE(SUM(CASE WHEN timestamp_ms >= $todayStart AND timestamp_ms < $tomorrowStart THEN COALESCE(duration_ms, 0) ELSE 0 END), 0) AS today_duration,
+          COALESCE(SUM(CASE WHEN timestamp_ms >= $todayStart AND timestamp_ms < $tomorrowStart THEN character_count ELSE 0 END), 0) AS today_characters
+        FROM history_items`,
       )
-      .get(
-        now - 7 * MS_PER_DAY,
-        now - 7 * MS_PER_DAY,
-        todayStart,
-        tomorrowStart,
-        todayStart,
-        tomorrowStart,
-        todayStart,
-        tomorrowStart,
-      ) as unknown as SummaryRow
+      .get({
+        $recentCutoff: recentCutoff,
+        $todayStart: todayStart,
+        $tomorrowStart: tomorrowStart,
+      }) as unknown as SummaryRow
     const days = this.db
       .prepare(
-        `
-      SELECT date(timestamp_ms / 1000, 'unixepoch', 'localtime') AS date_key,
-             SUM(character_count) AS characters,
-             SUM(COALESCE(duration_ms, 0)) AS duration_ms,
-             COUNT(*) AS sessions
-      FROM history_items
-      GROUP BY date_key
-      ORDER BY date_key DESC
-    `,
+        `SELECT date(timestamp_ms / 1000, 'unixepoch', 'localtime') AS date_key,
+                SUM(character_count) AS characters,
+                SUM(COALESCE(duration_ms, 0)) AS duration_ms,
+                COUNT(*) AS sessions
+         FROM history_items
+         GROUP BY date_key
+         ORDER BY date_key DESC`,
       )
       .all() as unknown as DayRow[]
     return this.buildSummary(row, days)
@@ -460,14 +447,7 @@ export class HistoryManager {
 
   private getLegacySummary(): HistorySummary {
     const items = this.legacyItems()
-    const now = Date.now()
-    const today = new Date(now)
-    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
-    const tomorrowStart = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() + 1,
-    ).getTime()
+    const { recentCutoff, todayStart, tomorrowStart } = getTodayRange(Date.now())
     const daily = new Map<string, HistoryDay>()
     const row: SummaryRow = {
       total_characters: 0,
@@ -483,7 +463,7 @@ export class HistoryManager {
       const duration = item.duration ?? 0
       row.total_characters += chars
       row.total_audio_ms += duration
-      if (item.timestamp >= now - 7 * MS_PER_DAY) {
+      if (item.timestamp >= recentCutoff) {
         row.recent_characters += chars
         row.recent_audio_ms += duration
       }
@@ -539,27 +519,18 @@ export class HistoryManager {
     this.requireAvailable()
     const newItem: HistoryItem = { id: randomUUID(), timestamp: Date.now(), ...item }
     if (this.db) {
-      this.db.exec('BEGIN IMMEDIATE')
-      try {
-        this.db
-          .prepare(
-            `
-          INSERT INTO history_items (id, text, timestamp_ms, duration_ms, character_count)
-          VALUES (?, ?, ?, ?, ?)
-        `,
-          )
-          .run(
-            newItem.id,
-            newItem.text,
-            newItem.timestamp,
-            newItem.duration ?? null,
-            countCharacters(newItem.text),
-          )
-        this.db.exec('COMMIT')
-      } catch (error) {
-        this.db.exec('ROLLBACK')
-        throw error
-      }
+      const db = this.db
+      runInTransaction(db, () => {
+        db.prepare(
+          'INSERT INTO history_items (id, text, timestamp_ms, duration_ms, character_count) VALUES (?, ?, ?, ?, ?)',
+        ).run(
+          newItem.id,
+          newItem.text,
+          newItem.timestamp,
+          newItem.duration ?? null,
+          countCharacters(newItem.text),
+        )
+      })
     } else {
       this.requireLegacyStore().set('items', [newItem, ...this.legacyItems()])
     }

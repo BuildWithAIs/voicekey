@@ -4,7 +4,6 @@ export interface VoiceSession {
   id: string
   startTime: Date
   status: 'recording' | 'processing' | 'completed' | 'error'
-  audioData?: Buffer
   transcription?: string
   error?: string
   duration?: number
@@ -73,30 +72,16 @@ export type OpenRouterModel =
 export type TokenDanceModel =
   (typeof import('./constants').LLM_PROVIDERS.TOKENDANCE_MODELS)[number]['id']
 
-export interface OpenAIConfig {
+export interface BuiltInLLMProviderConfig<M extends string = string> {
   apiKey: string
-  model: OpenAIModel
+  model: M
 }
 
-export interface AnthropicConfig {
-  apiKey: string
-  model: AnthropicModel
-}
-
-export interface DeepSeekConfig {
-  apiKey: string
-  model: DeepSeekModel
-}
-
-export interface OpenRouterConfig {
-  apiKey: string
-  model: OpenRouterModel
-}
-
-export interface TokenDanceConfig {
-  apiKey: string
-  model: TokenDanceModel
-}
+export type OpenAIConfig = BuiltInLLMProviderConfig<OpenAIModel>
+export type AnthropicConfig = BuiltInLLMProviderConfig<AnthropicModel>
+export type DeepSeekConfig = BuiltInLLMProviderConfig<DeepSeekModel>
+export type OpenRouterConfig = BuiltInLLMProviderConfig<OpenRouterModel>
+export type TokenDanceConfig = BuiltInLLMProviderConfig<TokenDanceModel>
 
 export interface CustomCompatibleLLMConfig {
   endpoint: string
@@ -319,15 +304,9 @@ export const IPC_CHANNELS = {
   STREAMING_AUDIO_END: 'streaming-audio:end',
   ERROR: 'error',
 
-  HOTKEY_REGISTER: 'hotkey:register',
-  HOTKEY_UNREGISTER: 'hotkey:unregister',
-
-  NOTIFICATION_SHOW: 'notification:show',
-
-  OVERLAY_SHOW: 'overlay:show',
-  OVERLAY_HIDE: 'overlay:hide',
   OVERLAY_UPDATE: 'overlay:update',
   OVERLAY_AUDIO_LEVEL: 'overlay:audio-level',
+  OVERLAY_IGNORE_MOUSE: 'set-ignore-mouse-events',
 
   HISTORY_GET: 'history:get',
   HISTORY_SUMMARY: 'history:summary',
@@ -336,7 +315,6 @@ export const IPC_CHANNELS = {
 
   CHECK_FOR_UPDATES: 'update:check',
   GET_UPDATE_STATUS: 'update:get-status',
-  GET_APP_VERSION: 'app:version',
   OPEN_EXTERNAL: 'app:open-external',
 
   CANCEL_SESSION: 'session:cancel',
@@ -344,8 +322,6 @@ export const IPC_CHANNELS = {
   LOG_GET_TAIL: 'log:get-tail',
   LOG_OPEN_FOLDER: 'log:open-folder',
   LOG_WRITE: 'log:write',
-
-  TRANSLATION_TRIGGER: 'translation:trigger',
 } as const
 
 export type OverlayStatus = 'recording' | 'processing' | 'success' | 'error'
@@ -358,5 +334,3 @@ export interface OverlayState {
   processingTotalStages?: 1 | 2
   transcript?: string
 }
-
-export type IPCChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

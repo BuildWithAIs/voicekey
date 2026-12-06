@@ -385,8 +385,6 @@ export const TARGET_LANGUAGES = [
   { value: 'arabic', label: 'Arabic' },
 ] as const
 
-export type TargetLanguage = (typeof TARGET_LANGUAGES)[number]['value']
-
 const BASE_TRANSLATION_SYSTEM_PROMPT = `
 Translate the supplied text into {{targetLanguage}}. The result should read as if originally written
 in {{targetLanguage}} for the same audience and situation, with the author's meaning and voice intact.
@@ -460,20 +458,22 @@ export function buildTranslationSystemPrompt(targetLanguage: string): string {
   return BASE_TRANSLATION_SYSTEM_PROMPT.replace(/\{\{targetLanguage\}\}/g, languageLabel)
 }
 
-const isMac = typeof process !== 'undefined' && process.platform === 'darwin'
+export function getDefaultHotkeys(platform?: string) {
+  const isMac = (platform ?? (typeof process !== 'undefined' ? process.platform : '')) === 'darwin'
+  return {
+    PTT: isMac ? 'Alt' : 'Control+Shift+Space',
+    SETTINGS: isMac ? 'Command+Shift+,' : 'Control+Shift+,',
+    TRANSLATE: isMac ? 'Command+Shift+T' : 'Control+Shift+T',
+  } as const
+}
 
-export const DEFAULT_HOTKEYS = {
-  PTT: isMac ? 'Alt' : 'Control+Shift+Space',
-  SETTINGS: isMac ? 'Command+Shift+,' : 'Control+Shift+,',
-  TRANSLATE: isMac ? 'Command+Shift+T' : 'Control+Shift+T',
-} as const
+export const DEFAULT_HOTKEYS = getDefaultHotkeys()
 
 export const AUDIO_CONFIG = {
   SAMPLE_RATE: 16000,
-  CHANNELS: 1,
-  ENCODING: 'signed-integer',
-  BIT_DEPTH: 16,
 } as const
+
+export const countCharacters = (text: string): number => text.replace(/\s+/g, '').length
 
 export const MICROPHONE_INPUT = {
   SYSTEM_DEFAULT_ID: '__system-default__',

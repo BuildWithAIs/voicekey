@@ -43,7 +43,7 @@ React 组件目录，包含应用级组件与 `ui/` 组件库。
 
 ### `VoiceWave.tsx`
 
-品牌装饰声波：一排高度各异的竖条，`active` 时上下脉动，颜色继承 `currentColor`。纯装饰，不读取真实音频，用于侧栏待命卡、主页英雄区与历史记录。
+静态品牌装饰声波：一排高度各异的竖条，颜色继承 `currentColor`，用于历史记录列表与详情面板。
 
 ### `HotkeyKeys.tsx`
 
@@ -56,10 +56,6 @@ React 组件目录，包含应用级组件与 `ui/` 组件库。
 ### `LogViewerDialog.tsx`
 
 日志查看对话框，负责展示主进程日志尾部内容。
-
-### `StatsOverview.tsx`
-
-统计磁贴组件（累计字数 / 累计时长 / 活跃天数 / 峰值日），使用主进程返回的汇总数据。
 
 ### `InteractiveCharts.tsx`
 

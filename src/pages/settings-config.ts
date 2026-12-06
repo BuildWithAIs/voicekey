@@ -1,15 +1,10 @@
 import { LLM_REFINE, TRANSLATION } from '@electron/shared/constants'
-import { normalizeLLMRefineConfig, resolveLLMConnection } from '@electron/shared/llm-config'
+import {
+  LLM_PROVIDER_CONFIG_KEYS,
+  normalizeLLMRefineConfig,
+  resolveLLMConnection,
+} from '@electron/shared/llm-config'
 import type { AppConfig, LLMRefineConfig } from '@electron/shared/types'
-
-const LLM_CONNECTION_KEYS = [
-  'openai',
-  'anthropic',
-  'deepseek',
-  'openrouter',
-  'tokendance',
-  'custom',
-] as const
 
 export type RefineFeatureFlags = {
   enabled: boolean
@@ -201,20 +196,19 @@ export function applyPersistedSecretState(
   if (savedPatch.llmRefine) {
     const savedLLMRefine = normalizeLLMRefineConfig(savedPatch.llmRefine)
     const persistedLLMRefine = normalizeLLMRefineConfig(persistedConfig.llmRefine)
-    const nextLLMRefine = {
-      ...llmRefine,
-      openai: { ...llmRefine.openai },
-      anthropic: { ...llmRefine.anthropic },
-      deepseek: { ...llmRefine.deepseek },
-      openrouter: { ...llmRefine.openrouter },
-      tokendance: { ...llmRefine.tokendance },
-      custom: { ...llmRefine.custom },
-    }
+    const nextLLMRefine: Partial<LLMRefineConfig> = { ...llmRefine }
 
-    for (const provider of LLM_CONNECTION_KEYS) {
-      if (nextLLMRefine[provider].apiKey === savedLLMRefine[provider].apiKey) {
-        nextLLMRefine[provider].apiKey = persistedLLMRefine[provider].apiKey
-      }
+    for (const provider of LLM_PROVIDER_CONFIG_KEYS) {
+      const currentKey = llmRefine[provider].apiKey
+      Object.assign(nextLLMRefine, {
+        [provider]: {
+          ...llmRefine[provider],
+          apiKey:
+            currentKey === savedLLMRefine[provider].apiKey
+              ? persistedLLMRefine[provider].apiKey
+              : currentKey,
+        },
+      })
     }
     llmRefine = normalizeLLMRefineConfig(nextLLMRefine)
   }

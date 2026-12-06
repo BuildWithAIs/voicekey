@@ -40,8 +40,6 @@ type WorkerCommand =
       buffer: ArrayBuffer
     }
   | { id: number; command: 'finish'; sessionId: string }
-  | { id: number; command: 'cancel'; sessionId: string }
-  | { id: number; command: 'release' }
 
 type OnlineStream = {
   acceptWaveform(sampleRate: number, samples: Float32Array): void
@@ -282,20 +280,6 @@ port.on('message', (message: WorkerCommand) => {
     if (message.command === 'finish') {
       const result = finishSession(message.sessionId)
       port.postMessage({ id: message.id, ok: true, result })
-      return
-    }
-
-    if (message.command === 'cancel') {
-      if (activeSession?.id === message.sessionId) {
-        releaseActiveSession()
-      }
-      port.postMessage({ id: message.id, ok: true })
-      return
-    }
-
-    if (message.command === 'release') {
-      releaseRecognizer()
-      port.postMessage({ id: message.id, ok: true })
       return
     }
 

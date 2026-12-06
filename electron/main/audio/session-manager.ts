@@ -64,10 +64,6 @@ export function isSessionBusy(): boolean {
   return Boolean(currentSession || cleanup)
 }
 
-export function setSessionError(): void {
-  if (currentSession) void endSession(currentSession.id, true)
-}
-
 // Keep the session locked until model teardown and capture acknowledgement finish.
 // Results arriving after cancellation see the error state and are discarded.
 async function endSession(sessionId: string, abort: boolean): Promise<void> {

@@ -134,12 +134,10 @@ export function extractTokenDanceRecoveryHint(error: unknown): string {
 }
 
 export function extractAxiosErrorMessage(error: unknown): string {
-  if (!axios.isAxiosError(error)) {
-    return 'Unknown error'
-  }
+  if (!axios.isAxiosError(error)) return 'Unknown error'
 
   const responseError = error.response?.data
-  if (
+  const apiMessage =
     typeof responseError === 'object' &&
     responseError &&
     'error' in responseError &&
@@ -147,15 +145,11 @@ export function extractAxiosErrorMessage(error: unknown): string {
     responseError.error &&
     'message' in responseError.error &&
     typeof responseError.error.message === 'string'
-  ) {
-    const recoveryHint = extractTokenDanceRecoveryHint(error)
-    return recoveryHint
-      ? `${responseError.error.message} ${recoveryHint}`
-      : responseError.error.message
-  }
+      ? responseError.error.message
+      : error.message
 
   const recoveryHint = extractTokenDanceRecoveryHint(error)
-  return recoveryHint ? `${error.message} ${recoveryHint}` : error.message
+  return recoveryHint ? `${apiMessage} ${recoveryHint}` : apiMessage
 }
 
 export function extractMessageContent(data: OpenAIResponse): string {

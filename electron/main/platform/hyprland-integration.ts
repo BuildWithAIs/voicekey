@@ -17,6 +17,7 @@ import {
   classifyLinuxSession,
   isHyprlandSession,
   resolveHyprlandSocketPath,
+  resolveXdgConfigHome,
 } from './linux-environment'
 
 type HyprlandAction = 'ptt-start' | 'ptt-stop' | 'open-settings' | 'translate'
@@ -165,10 +166,6 @@ export class HyprlandIntegration {
     this.connectSocket()
   }
 
-  updateHandlers(handlers: HyprlandActionHandlers): void {
-    this.handlers = handlers
-  }
-
   stop(): void {
     this.running = false
     this.connected = false
@@ -270,16 +267,7 @@ export class HyprlandIntegration {
     const nextSource = upsertHyprlandManagedBlock(source, managedBlock)
     await mkdir(path.dirname(configPath), { recursive: true })
     await this.createBackup(source)
-    await this.writeBindingsFile(nextSource)
-
-    try {
-      await this.reloadAndValidate()
-    } catch (error) {
-      await this.writeBindingsFile(source)
-      await this.reloadHyprland().catch(() => undefined)
-      throw error
-    }
-
+    await this.applyBindingsWithRollback(source, nextSource)
     return await this.getStatus(hotkeys, translationEnabled)
   }
 
@@ -293,19 +281,9 @@ export class HyprlandIntegration {
 
     const source = await this.readBindingsFile()
     const nextSource = removeHyprlandManagedBlock(source)
-    if (nextSource === source) {
-      return await this.getStatus(hotkeys, translationEnabled)
+    if (nextSource !== source) {
+      await this.applyBindingsWithRollback(source, nextSource)
     }
-
-    await this.writeBindingsFile(nextSource)
-    try {
-      await this.reloadAndValidate()
-    } catch (error) {
-      await this.writeBindingsFile(source)
-      await this.reloadHyprland().catch(() => undefined)
-      throw error
-    }
-
     return await this.getStatus(hotkeys, translationEnabled)
   }
 
@@ -410,12 +388,11 @@ export class HyprlandIntegration {
   }
 
   private getBindingsPath(): string {
-    const configuredHome = this.env.XDG_CONFIG_HOME
-    const configHome =
-      configuredHome && path.isAbsolute(configuredHome)
-        ? configuredHome
-        : path.join(this.homeDir, '.config')
-    return path.join(configHome, 'hypr', 'bindings.lua')
+    return path.join(
+      resolveXdgConfigHome(this.homeDir, this.env.XDG_CONFIG_HOME),
+      'hypr',
+      'bindings.lua',
+    )
   }
 
   private getBackupPath(): string {
@@ -465,22 +442,33 @@ export class HyprlandIntegration {
     }
   }
 
-  private async runHyprctl(args: string[]): Promise<ExecFileResult> {
-    const result = await execFileAsync('hyprctl', args, {
+  private async applyBindingsWithRollback(previous: string, next: string): Promise<void> {
+    await this.writeBindingsFile(next)
+    try {
+      await this.reloadAndValidate()
+    } catch (error) {
+      await this.writeBindingsFile(previous)
+      await this.execCommand('hyprctl', ['reload']).catch(() => undefined)
+      throw error
+    }
+  }
+
+  private async execCommand(command: string, args: string[]): Promise<ExecFileResult> {
+    const { stdout, stderr } = await execFileAsync(command, args, {
       encoding: 'utf8',
       timeout: 3_000,
       windowsHide: true,
       env: this.env,
     })
-    return { stdout: result.stdout, stderr: result.stderr }
+    return { stdout, stderr }
   }
 
-  private async reloadHyprland(): Promise<void> {
-    await this.runHyprctl(['reload'])
+  private async runHyprctl(args: string[]): Promise<ExecFileResult> {
+    return this.execCommand('hyprctl', args)
   }
 
   private async reloadAndValidate(): Promise<void> {
-    await this.reloadHyprland()
+    await this.runHyprctl(['reload'])
     const { stdout, stderr } = await this.runHyprctl(['configerrors'])
     const errors = `${stdout}\n${stderr}`.trim()
     if (configErrorsPresent(errors)) {
@@ -544,12 +532,7 @@ export class HyprlandIntegration {
   }
 
   private async runWtype(args: string[]): Promise<void> {
-    await execFileAsync('wtype', args, {
-      encoding: 'utf8',
-      timeout: 3_000,
-      windowsHide: true,
-      env: this.env,
-    })
+    await this.execCommand('wtype', args)
   }
 }
 

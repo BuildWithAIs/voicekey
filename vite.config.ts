@@ -56,12 +56,6 @@ export default defineConfig(({ mode }) => {
                   format: 'cjs',
                   entryFileNames: 'preload.cjs',
                 },
-                external: [
-                  '@nut-tree-fork/nut-js',
-                  'uiohook-napi',
-                  'fluent-ffmpeg',
-                  '@ffmpeg-installer/ffmpeg',
-                ],
               },
             },
           },

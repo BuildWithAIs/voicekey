@@ -1,9 +1,12 @@
 import * as React from 'react'
-import { Search, SlidersHorizontal, Clock, Copy, Trash2, Mic, Type } from 'lucide-react'
+import { Clock, Copy, Mic, Search, SlidersHorizontal, Trash2, Type } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Input } from '@/components/ui/input'
+import { countCharacters } from '@electron/shared/constants'
+import type { HistoryCursor, HistoryItem } from '@electron/shared/types'
+import { VoiceWave } from '@/components/VoiceWave'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -11,11 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { getLocale } from '@electron/shared/i18n'
-import type { HistoryCursor, HistoryItem } from '@electron/shared/types'
+import { useStatFormatters } from '@/lib/useStatFormatters'
 import { cn } from '@/lib/utils'
-import { VoiceWave } from '@/components/VoiceWave'
-import { countCharacters } from '@/lib/stats'
 
 interface DayGroup {
   label: string
@@ -23,8 +23,11 @@ interface DayGroup {
   items: HistoryItem[]
 }
 
+const toDurationSeconds = (durationMs?: number) => Math.max(1, Math.round((durationMs ?? 0) / 1000))
+
 export default function HistoryPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
+  const { locale, formatNumber } = useStatFormatters()
   const [searchQuery, setSearchQuery] = React.useState('')
   const [effectiveQuery, setEffectiveQuery] = React.useState('')
   const [sortOrder, setSortOrder] = React.useState<'newest' | 'oldest'>('newest')
@@ -36,52 +39,42 @@ export default function HistoryPage() {
   const [total, setTotal] = React.useState(0)
   const [totalAll, setTotalAll] = React.useState(0)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
-  const requestVersion = React.useRef(0)
   const [reloadVersion, setReloadVersion] = React.useState(0)
+  const requestVersion = React.useRef(0)
 
-  const locale = getLocale(i18n.language)
-  const numberFormatter = React.useMemo(() => new Intl.NumberFormat(locale), [locale])
-  const formatNumber = React.useCallback(
-    (value: number) => numberFormatter.format(value),
-    [numberFormatter],
+  const formatters = React.useMemo(
+    () => ({
+      time: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
+      weekday: new Intl.DateTimeFormat(locale, { weekday: 'short' }),
+      shortDate: new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
+      fullDate: new Intl.DateTimeFormat(locale, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    }),
+    [locale],
   )
 
   const formatTime = React.useCallback(
-    (timestamp: number) =>
-      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
-        new Date(timestamp),
-      ),
-    [locale],
-  )
-
-  const weekdayFormatter = React.useMemo(
-    () => new Intl.DateTimeFormat(locale, { weekday: 'short' }),
-    [locale],
-  )
-  const formatWeekday = React.useCallback(
-    (timestamp: number) => weekdayFormatter.format(new Date(timestamp)),
-    [weekdayFormatter],
+    (timestamp: number) => formatters.time.format(timestamp),
+    [formatters],
   )
 
   const formatDateGroup = React.useCallback(
     (timestamp: number) => {
       const date = new Date(timestamp)
       const now = new Date()
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-      const yesterday = new Date(today)
-      yesterday.setDate(yesterday.getDate() - 1)
-      const itemDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-
-      if (itemDate.getTime() === today.getTime()) return t('history.today')
-      if (itemDate.getTime() === yesterday.getTime()) return t('history.yesterday')
-
-      return new Intl.DateTimeFormat(locale, {
-        month: 'short',
-        day: 'numeric',
-        year: itemDate.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-      }).format(date)
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+      const itemDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+      if (itemDay === today) return t('history.today')
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()
+      if (itemDay === yesterday) return t('history.yesterday')
+      return date.getFullYear() === now.getFullYear()
+        ? formatters.shortDate.format(date)
+        : formatters.fullDate.format(date)
     },
-    [locale, t],
+    [formatters, t],
   )
 
   React.useEffect(() => {
@@ -149,31 +142,22 @@ export default function HistoryPage() {
   const groupedItems = React.useMemo<DayGroup[]>(() => {
     const groups: DayGroup[] = []
     const index = new Map<string, DayGroup>()
-    items.forEach((item) => {
+    for (const item of items) {
       const label = formatDateGroup(item.timestamp)
       let group = index.get(label)
       if (!group) {
-        group = { label, weekday: formatWeekday(item.timestamp), items: [] }
+        group = { label, weekday: formatters.weekday.format(item.timestamp), items: [] }
         index.set(label, group)
         groups.push(group)
       }
       group.items.push(item)
-    })
+    }
     return groups
-  }, [items, formatDateGroup, formatWeekday])
+  }, [items, formatDateGroup, formatters])
 
   const selected = React.useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
-  )
-
-  const selectItem = React.useCallback((id: string) => {
-    setSelectedId(id)
-  }, [])
-
-  const formatSecondsLabel = React.useCallback(
-    (count: number) => t('time.seconds', { count, formattedCount: formatNumber(count) }),
-    [formatNumber, t],
   )
 
   const copyToClipboard = React.useCallback(
@@ -226,11 +210,6 @@ export default function HistoryPage() {
     }
   }, [t])
 
-  const recordCount = t('history.recordCount', {
-    count: totalAll,
-    formattedCount: formatNumber(totalAll),
-  })
-
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -252,7 +231,6 @@ export default function HistoryPage() {
 
   return (
     <div className="mx-auto max-w-[1040px] px-8 py-7">
-      {/* 页头 */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
@@ -263,7 +241,14 @@ export default function HistoryPage() {
             {t('history.title')}
           </h1>
           <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-            <span>{totalAll > 0 ? recordCount : t('history.empty')}</span>
+            <span>
+              {totalAll > 0
+                ? t('history.recordCount', {
+                    count: totalAll,
+                    formattedCount: formatNumber(totalAll),
+                  })
+                : t('history.empty')}
+            </span>
             {totalAll > 0 && (
               <>
                 <span className="h-1 w-1 rounded-full bg-muted-foreground/40" />
@@ -311,15 +296,20 @@ export default function HistoryPage() {
 
       {items.length === 0 ? (
         <div className="mt-6 rounded-2xl border bg-card shadow-sm">
-          <EmptyState
-            none={totalAll === 0}
-            title={totalAll === 0 ? t('history.emptyTitleNone') : t('history.emptyTitleNoMatch')}
-            desc={totalAll === 0 ? t('history.emptyDescNone') : t('history.emptyDescNoMatch')}
-          />
+          <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
+            <div className="mb-5 grid h-[72px] w-[72px] place-items-center rounded-[22px] bg-accent text-accent-foreground">
+              {totalAll === 0 ? <Mic className="h-8 w-8" /> : <Search className="h-8 w-8" />}
+            </div>
+            <h3 className="text-base font-semibold text-foreground">
+              {totalAll === 0 ? t('history.emptyTitleNone') : t('history.emptyTitleNoMatch')}
+            </h3>
+            <p className="mt-2 max-w-[280px] text-sm leading-relaxed text-muted-foreground">
+              {totalAll === 0 ? t('history.emptyDescNone') : t('history.emptyDescNoMatch')}
+            </p>
+          </div>
         </div>
       ) : (
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_332px]">
-          {/* 列表 */}
           <div className="flex flex-col gap-5">
             {groupedItems.map((group) => (
               <div key={group.label}>
@@ -336,15 +326,10 @@ export default function HistoryPage() {
                       item={item}
                       selected={selectedId === item.id}
                       time={formatTime(item.timestamp)}
-                      charLabel={formatNumber(countCharacters(item.text))}
-                      seconds={Math.max(1, Math.round((item.duration ?? 0) / 1000))}
-                      onSelect={selectItem}
+                      formatNumber={formatNumber}
+                      onSelect={setSelectedId}
                       onCopy={copyToClipboard}
                       onDelete={deleteItem}
-                      copyTitle={t('history.copyTitle')}
-                      deleteTitle={t('history.deleteTitle')}
-                      secondsLabel={formatSecondsLabel}
-                      charUnit={t('home.charUnit')}
                     />
                   ))}
                 </div>
@@ -365,13 +350,12 @@ export default function HistoryPage() {
             )}
           </div>
 
-          {/* 详情 */}
           <DetailPane
             item={selected}
             formatNumber={formatNumber}
             formatTime={formatTime}
             dateLabel={selected ? formatDateGroup(selected.timestamp) : ''}
-            weekday={selected ? formatWeekday(selected.timestamp) : ''}
+            weekday={selected ? formatters.weekday.format(selected.timestamp) : ''}
             onCopy={copyToClipboard}
             onDelete={deleteItem}
           />
@@ -381,56 +365,25 @@ export default function HistoryPage() {
   )
 }
 
-function EmptyState({ none, title, desc }: { none: boolean; title: string; desc: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
-      <div className="mb-5 grid h-[72px] w-[72px] place-items-center rounded-[22px] bg-accent text-accent-foreground">
-        {none ? <Mic className="h-8 w-8" /> : <Search className="h-8 w-8" />}
-      </div>
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
-      <p className="mt-2 max-w-[280px] text-sm leading-relaxed text-muted-foreground">{desc}</p>
-    </div>
-  )
-}
-
 interface HistoryRowProps {
   item: HistoryItem
   selected: boolean
   time: string
-  charLabel: string
-  seconds: number
+  formatNumber: (value: number) => string
   onSelect: (id: string) => void
   onCopy: (text: string) => void
   onDelete: (id: string) => void
-  copyTitle: string
-  deleteTitle: string
-  secondsLabel: (count: number) => string
-  charUnit: string
 }
 
 const HistoryRow = React.memo(
-  ({
-    item,
-    selected,
-    time,
-    charLabel,
-    seconds,
-    onSelect,
-    onCopy,
-    onDelete,
-    copyTitle,
-    deleteTitle,
-    secondsLabel,
-    charUnit,
-  }: HistoryRowProps) => {
-    const handleSelect = React.useCallback(() => onSelect(item.id), [item.id, onSelect])
-    const handleCopy = React.useCallback(() => onCopy(item.text), [item.text, onCopy])
-    const handleDelete = React.useCallback(() => onDelete(item.id), [item.id, onDelete])
+  ({ item, selected, time, formatNumber, onSelect, onCopy, onDelete }: HistoryRowProps) => {
+    const { t } = useTranslation()
+    const seconds = toDurationSeconds(item.duration)
 
     return (
       <div
         data-history-row="true"
-        onClick={handleSelect}
+        onClick={() => onSelect(item.id)}
         className={cn(
           'vk-history-row group relative flex cursor-pointer gap-3 rounded-xl border bg-card p-3.5 shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md',
           selected
@@ -450,13 +403,13 @@ const HistoryRow = React.memo(
             </span>
             <span className="tnum inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
               <span className="h-3 w-6 text-primary">
-                <VoiceWave bars={7} active={false} />
+                <VoiceWave bars={7} />
               </span>
-              {secondsLabel(seconds)}
+              {t('time.seconds', { count: seconds, formattedCount: formatNumber(seconds) })}
             </span>
             <span className="tnum inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
               <Type className="h-3 w-3" />
-              {charLabel} {charUnit}
+              {formatNumber(countCharacters(item.text))} {t('home.charUnit')}
             </span>
           </div>
         </div>
@@ -464,14 +417,19 @@ const HistoryRow = React.memo(
           onClick={(e) => e.stopPropagation()}
           className="absolute right-2.5 top-2.5 flex gap-0.5 rounded-lg border bg-card p-0.5 opacity-0 shadow-md transition-opacity group-hover:opacity-100"
         >
-          <Button variant="ghost" size="icon-sm" title={copyTitle} onClick={handleCopy}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t('history.copyTitle')}
+            onClick={() => onCopy(item.text)}
+          >
             <Copy className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
             size="icon-sm"
-            title={deleteTitle}
-            onClick={handleDelete}
+            title={t('history.deleteTitle')}
+            onClick={() => onDelete(item.id)}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
@@ -517,7 +475,7 @@ function DetailPane({
     )
   }
 
-  const seconds = Math.max(1, Math.round((item.duration ?? 0) / 1000))
+  const seconds = toDurationSeconds(item.duration)
   const chars = countCharacters(item.text)
   const cpm = Math.round(chars / (seconds / 60))
 
@@ -525,7 +483,7 @@ function DetailPane({
     <div className="sticky top-0 flex max-h-[600px] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="border-b bg-gradient-to-b from-accent/60 to-transparent px-5 pb-4 pt-5">
         <div className="mb-3.5 h-[34px] text-primary">
-          <VoiceWave bars={48} active={false} />
+          <VoiceWave bars={48} />
         </div>
         <div className="font-display text-[19px] font-semibold text-foreground">
           {formatTime(item.timestamp)}
@@ -538,9 +496,18 @@ function DetailPane({
         <p className="text-sm leading-[1.8] text-foreground">{item.text}</p>
       </div>
       <div className="grid grid-cols-3 gap-2 px-5 pb-4">
-        <DetailStat value={formatNumber(chars)} label={t('history.detail.chars')} />
-        <DetailStat value={`${seconds}s`} label={t('history.detail.duration')} />
-        <DetailStat value={formatNumber(cpm)} label={t('history.detail.speed')} />
+        {[
+          { value: formatNumber(chars), label: t('history.detail.chars') },
+          { value: `${seconds}s`, label: t('history.detail.duration') },
+          { value: formatNumber(cpm), label: t('history.detail.speed') },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-lg bg-secondary px-1.5 py-2.5 text-center">
+            <div className="tnum font-display text-[17px] font-semibold text-foreground">
+              {stat.value}
+            </div>
+            <div className="mt-0.5 text-[10.5px] text-muted-foreground">{stat.label}</div>
+          </div>
+        ))}
       </div>
       <div className="flex items-center gap-2 border-t px-5 py-3.5">
         <Button className="flex-1" size="sm" onClick={() => onCopy(item.text)}>
@@ -557,15 +524,6 @@ function DetailPane({
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
-    </div>
-  )
-}
-
-function DetailStat({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="rounded-lg bg-secondary px-1.5 py-2.5 text-center">
-      <div className="tnum font-display text-[17px] font-semibold text-foreground">{value}</div>
-      <div className="mt-0.5 text-[10.5px] text-muted-foreground">{label}</div>
     </div>
   )
 }

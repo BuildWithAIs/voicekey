@@ -1,15 +1,10 @@
 import { LLM_PROVIDERS, LLM_REFINE } from './constants'
 import { buildRefineChatEndpoint, normalizeRefineBaseUrl } from './refine-url'
 import type {
-  AnthropicConfig,
   CustomCompatibleLLMConfig,
-  DeepSeekConfig,
   LLMProvider,
   LLMRefineConfig,
-  OpenAIConfig,
-  OpenRouterConfig,
   OpenRouterModel,
-  TokenDanceConfig,
 } from './types'
 
 export interface ResolvedLLMConnection {
@@ -19,30 +14,66 @@ export interface ResolvedLLMConnection {
   model: string
 }
 
-const DEFAULT_DEEPSEEK_CONFIG: DeepSeekConfig = {
-  apiKey: LLM_REFINE.API_KEY,
-  model: LLM_PROVIDERS.DEFAULT_DEEPSEEK_MODEL,
-}
+export const LLM_PROVIDER_CONFIG_KEYS = [
+  'openai',
+  'anthropic',
+  'deepseek',
+  'openrouter',
+  'tokendance',
+  'custom',
+] as const
 
-const DEFAULT_OPENAI_CONFIG: OpenAIConfig = {
-  apiKey: LLM_REFINE.API_KEY,
-  model: LLM_PROVIDERS.DEFAULT_OPENAI_MODEL,
-}
+export type LLMProviderConfigKey = (typeof LLM_PROVIDER_CONFIG_KEYS)[number]
 
-const DEFAULT_ANTHROPIC_CONFIG: AnthropicConfig = {
-  apiKey: LLM_REFINE.API_KEY,
-  model: LLM_PROVIDERS.DEFAULT_ANTHROPIC_MODEL,
-}
+const BUILT_IN_PROVIDERS = {
+  openai: {
+    endpoint: LLM_PROVIDERS.OPENAI_ENDPOINT,
+    host: 'api.openai.com',
+    defaultModel: LLM_PROVIDERS.DEFAULT_OPENAI_MODEL,
+    normalizeModel: (model: string) =>
+      model === LLM_PROVIDERS.DEFAULT_OPENAI_MODEL ? model : LLM_PROVIDERS.DEFAULT_OPENAI_MODEL,
+  },
+  anthropic: {
+    endpoint: LLM_PROVIDERS.ANTHROPIC_ENDPOINT,
+    host: 'api.anthropic.com',
+    defaultModel: LLM_PROVIDERS.DEFAULT_ANTHROPIC_MODEL,
+    normalizeModel: () => LLM_PROVIDERS.DEFAULT_ANTHROPIC_MODEL,
+  },
+  deepseek: {
+    endpoint: LLM_PROVIDERS.DEEPSEEK_ENDPOINT,
+    host: 'api.deepseek.com',
+    defaultModel: LLM_PROVIDERS.DEFAULT_DEEPSEEK_MODEL,
+    normalizeModel: (model: string) =>
+      LLM_PROVIDERS.DEEPSEEK_MODELS.includes(
+        model as (typeof LLM_PROVIDERS.DEEPSEEK_MODELS)[number],
+      )
+        ? (model as LLMRefineConfig['deepseek']['model'])
+        : LLM_PROVIDERS.DEFAULT_DEEPSEEK_MODEL,
+  },
+  openrouter: {
+    endpoint: LLM_PROVIDERS.OPENROUTER_ENDPOINT,
+    host: 'openrouter.ai',
+    defaultModel: LLM_PROVIDERS.DEFAULT_OPENROUTER_MODEL,
+    normalizeModel: (model: string): OpenRouterModel => {
+      if (model === 'deepseek/deepseek-v4-flash-0731') return 'deepseek/deepseek-v4.1-flash'
+      return LLM_PROVIDERS.OPENROUTER_MODELS.some((option) => option.id === model)
+        ? (model as OpenRouterModel)
+        : LLM_PROVIDERS.DEFAULT_OPENROUTER_MODEL
+    },
+  },
+  tokendance: {
+    endpoint: LLM_PROVIDERS.TOKENDANCE_ENDPOINT,
+    host: 'tokendance.space',
+    defaultModel: LLM_PROVIDERS.DEFAULT_TOKENDANCE_MODEL,
+    normalizeModel: (model: string) =>
+      LLM_PROVIDERS.TOKENDANCE_MODELS.some((option) => option.id === model)
+        ? (model as LLMRefineConfig['tokendance']['model'])
+        : LLM_PROVIDERS.DEFAULT_TOKENDANCE_MODEL,
+  },
+} as const
 
-const DEFAULT_OPENROUTER_CONFIG: OpenRouterConfig = {
-  apiKey: LLM_REFINE.API_KEY,
-  model: LLM_PROVIDERS.DEFAULT_OPENROUTER_MODEL,
-}
-
-const DEFAULT_TOKENDANCE_CONFIG: TokenDanceConfig = {
-  apiKey: LLM_REFINE.API_KEY,
-  model: LLM_PROVIDERS.DEFAULT_TOKENDANCE_MODEL,
-}
+type BuiltInProvider = keyof typeof BUILT_IN_PROVIDERS
+const BUILT_IN_PROVIDER_LIST = Object.keys(BUILT_IN_PROVIDERS) as BuiltInProvider[]
 
 const DEFAULT_CUSTOM_CONFIG: CustomCompatibleLLMConfig = {
   endpoint: LLM_REFINE.ENDPOINT,
@@ -53,304 +84,120 @@ const DEFAULT_CUSTOM_CONFIG: CustomCompatibleLLMConfig = {
 export const defaultLLMRefineConfig: LLMRefineConfig = {
   enabled: LLM_REFINE.ENABLED,
   provider: LLM_REFINE.PROVIDER,
-  endpoint: LLM_PROVIDERS.DEEPSEEK_ENDPOINT,
-  model: DEFAULT_DEEPSEEK_CONFIG.model,
+  endpoint: BUILT_IN_PROVIDERS.deepseek.endpoint,
+  model: BUILT_IN_PROVIDERS.deepseek.defaultModel,
   apiKey: LLM_REFINE.API_KEY,
   translateOutput: LLM_REFINE.TRANSLATE_OUTPUT,
-  openai: DEFAULT_OPENAI_CONFIG,
-  anthropic: DEFAULT_ANTHROPIC_CONFIG,
-  deepseek: DEFAULT_DEEPSEEK_CONFIG,
-  openrouter: DEFAULT_OPENROUTER_CONFIG,
-  tokendance: DEFAULT_TOKENDANCE_CONFIG,
+  openai: { apiKey: LLM_REFINE.API_KEY, model: BUILT_IN_PROVIDERS.openai.defaultModel },
+  anthropic: { apiKey: LLM_REFINE.API_KEY, model: BUILT_IN_PROVIDERS.anthropic.defaultModel },
+  deepseek: { apiKey: LLM_REFINE.API_KEY, model: BUILT_IN_PROVIDERS.deepseek.defaultModel },
+  openrouter: { apiKey: LLM_REFINE.API_KEY, model: BUILT_IN_PROVIDERS.openrouter.defaultModel },
+  tokendance: { apiKey: LLM_REFINE.API_KEY, model: BUILT_IN_PROVIDERS.tokendance.defaultModel },
   custom: DEFAULT_CUSTOM_CONFIG,
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function isLLMProvider(value: unknown): value is LLMProvider {
+  return value === 'custom-compatible' || (typeof value === 'string' && value in BUILT_IN_PROVIDERS)
+}
+
+export function getLLMProviderConfigKey(provider: LLMProvider): LLMProviderConfigKey {
+  return provider === 'custom-compatible' ? 'custom' : provider
 }
 
 function readString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
 
-function readBoolean(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback
-}
-
 function readTranslateOutputFlag(config?: Record<string, unknown>): boolean {
-  if (!config) {
-    return defaultLLMRefineConfig.translateOutput
+  for (const key of ['translateOutput', 'translateToEnglish', 'translateChineseToEnglish']) {
+    if (typeof config?.[key] === 'boolean') return config[key]
   }
-
-  if (typeof config.translateOutput === 'boolean') {
-    return config.translateOutput
-  }
-
-  if (typeof config.translateToEnglish === 'boolean') {
-    return config.translateToEnglish
-  }
-
-  if (typeof config.translateChineseToEnglish === 'boolean') {
-    return config.translateChineseToEnglish
-  }
-
   return defaultLLMRefineConfig.translateOutput
 }
 
 function normalizeProvider(value: unknown, rawConfig?: Record<string, unknown>): LLMProvider {
-  if (
-    value === 'openai' ||
-    value === 'anthropic' ||
-    value === 'deepseek' ||
-    value === 'openrouter' ||
-    value === 'tokendance' ||
-    value === 'custom-compatible'
-  ) {
-    return value
-  }
+  if (isLLMProvider(value)) return value
 
   const endpoint = normalizeRefineBaseUrl(readString(rawConfig?.endpoint))
   const lowerEndpoint = endpoint.toLowerCase()
-
-  if (lowerEndpoint.includes('api.openai.com')) {
-    return 'openai'
-  }
-
-  if (lowerEndpoint.includes('api.anthropic.com')) {
-    return 'anthropic'
-  }
-
-  if (lowerEndpoint.includes('api.deepseek.com')) {
-    return 'deepseek'
-  }
-
-  if (lowerEndpoint.includes('openrouter.ai')) {
-    return 'openrouter'
-  }
-
-  if (lowerEndpoint.includes('tokendance.space')) {
-    return 'tokendance'
-  }
+  const matched = BUILT_IN_PROVIDER_LIST.find((p) =>
+    lowerEndpoint.includes(BUILT_IN_PROVIDERS[p].host),
+  )
+  if (matched) return matched
 
   if (endpoint || readString(rawConfig?.model) || readString(rawConfig?.apiKey)) {
     return 'custom-compatible'
   }
-
   return LLM_REFINE.PROVIDER
 }
 
-function normalizeOpenAIModel(value: unknown): OpenAIConfig['model'] {
-  const model = readString(value).trim()
-  return model === LLM_PROVIDERS.DEFAULT_OPENAI_MODEL ? model : LLM_PROVIDERS.DEFAULT_OPENAI_MODEL
-}
-
-function normalizeDeepSeekModel(value: unknown): DeepSeekConfig['model'] {
-  const model = readString(value).trim()
-  return LLM_PROVIDERS.DEEPSEEK_MODELS.includes(
-    model as (typeof LLM_PROVIDERS.DEEPSEEK_MODELS)[number],
-  )
-    ? (model as DeepSeekConfig['model'])
-    : LLM_PROVIDERS.DEFAULT_DEEPSEEK_MODEL
-}
-
-function isBuiltInOpenRouterModel(model: string): model is OpenRouterModel {
-  return LLM_PROVIDERS.OPENROUTER_MODELS.some((option) => option.id === model)
-}
-
-function normalizeOpenRouterModel(value: unknown): OpenRouterModel {
-  const model = readString(value).trim()
-  if (model === 'deepseek/deepseek-v4-flash-0731') {
-    return 'deepseek/deepseek-v4.1-flash'
-  }
-  return isBuiltInOpenRouterModel(model) ? model : LLM_PROVIDERS.DEFAULT_OPENROUTER_MODEL
-}
-
-function isBuiltInTokenDanceModel(model: string): model is TokenDanceConfig['model'] {
-  return LLM_PROVIDERS.TOKENDANCE_MODELS.some((option) => option.id === model)
-}
-
-function normalizeTokenDanceModel(value: unknown): TokenDanceConfig['model'] {
-  const model = readString(value).trim()
-  return isBuiltInTokenDanceModel(model) ? model : LLM_PROVIDERS.DEFAULT_TOKENDANCE_MODEL
-}
-
-function normalizeDeepSeekConfig(
-  value: unknown,
+function normalizeBuiltInConfig<P extends BuiltInProvider>(
+  key: P,
   rawConfig: Record<string, unknown> | undefined,
   provider: LLMProvider,
-): DeepSeekConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyModel = provider === 'deepseek' ? rawConfig?.model : undefined
-  const legacyApiKey = provider === 'deepseek' ? rawConfig?.apiKey : undefined
-
+): LLMRefineConfig[P] {
+  const raw = isRecord(rawConfig?.[key]) ? rawConfig[key] : undefined
+  const spec = BUILT_IN_PROVIDERS[key]
+  const legacyApiKey = provider === key ? rawConfig?.apiKey : undefined
+  const legacyModel = provider === key ? rawConfig?.model : undefined
   return {
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_DEEPSEEK_CONFIG.apiKey)),
-    model: normalizeDeepSeekModel(raw?.model ?? legacyModel ?? DEFAULT_DEEPSEEK_CONFIG.model),
-  }
-}
-
-function normalizeOpenAIConfig(
-  value: unknown,
-  rawConfig: Record<string, unknown> | undefined,
-  provider: LLMProvider,
-): OpenAIConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyModel = provider === 'openai' ? rawConfig?.model : undefined
-  const legacyApiKey = provider === 'openai' ? rawConfig?.apiKey : undefined
-
-  return {
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_OPENAI_CONFIG.apiKey)),
-    model: normalizeOpenAIModel(raw?.model ?? legacyModel),
-  }
-}
-
-function normalizeOpenRouterConfig(
-  value: unknown,
-  rawConfig: Record<string, unknown> | undefined,
-  provider: LLMProvider,
-): OpenRouterConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyModel = provider === 'openrouter' ? rawConfig?.model : undefined
-  const legacyApiKey = provider === 'openrouter' ? rawConfig?.apiKey : undefined
-
-  return {
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_OPENROUTER_CONFIG.apiKey)),
-    model: normalizeOpenRouterModel(raw?.model ?? legacyModel),
-  }
-}
-
-function normalizeAnthropicConfig(
-  value: unknown,
-  rawConfig: Record<string, unknown> | undefined,
-  provider: LLMProvider,
-): AnthropicConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyApiKey = provider === 'anthropic' ? rawConfig?.apiKey : undefined
-
-  return {
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_ANTHROPIC_CONFIG.apiKey)),
-    model: LLM_PROVIDERS.DEFAULT_ANTHROPIC_MODEL,
-  }
-}
-
-function normalizeTokenDanceConfig(
-  value: unknown,
-  rawConfig: Record<string, unknown> | undefined,
-  provider: LLMProvider,
-): TokenDanceConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyModel = provider === 'tokendance' ? rawConfig?.model : undefined
-  const legacyApiKey = provider === 'tokendance' ? rawConfig?.apiKey : undefined
-
-  return {
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_TOKENDANCE_CONFIG.apiKey)),
-    model: normalizeTokenDanceModel(raw?.model ?? legacyModel ?? DEFAULT_TOKENDANCE_CONFIG.model),
-  }
+    apiKey: readString(raw?.apiKey, readString(legacyApiKey, LLM_REFINE.API_KEY)),
+    model: spec.normalizeModel(readString(raw?.model ?? legacyModel ?? spec.defaultModel).trim()),
+  } as LLMRefineConfig[P]
 }
 
 function normalizeCustomConfig(
-  value: unknown,
   rawConfig: Record<string, unknown> | undefined,
   provider: LLMProvider,
 ): CustomCompatibleLLMConfig {
-  const raw = isRecord(value) ? value : undefined
-  const legacyEndpoint = provider === 'custom-compatible' ? rawConfig?.endpoint : undefined
-  const legacyModel = provider === 'custom-compatible' ? rawConfig?.model : undefined
-  const legacyApiKey = provider === 'custom-compatible' ? rawConfig?.apiKey : undefined
-
+  const raw = isRecord(rawConfig?.custom) ? rawConfig.custom : undefined
+  const fromLegacy = provider === 'custom-compatible' ? rawConfig : undefined
   return {
     endpoint: normalizeRefineBaseUrl(
-      readString(raw?.endpoint, readString(legacyEndpoint, DEFAULT_CUSTOM_CONFIG.endpoint)),
+      readString(raw?.endpoint, readString(fromLegacy?.endpoint, DEFAULT_CUSTOM_CONFIG.endpoint)),
     ),
-    model: readString(raw?.model, readString(legacyModel, DEFAULT_CUSTOM_CONFIG.model)),
-    apiKey: readString(raw?.apiKey, readString(legacyApiKey, DEFAULT_CUSTOM_CONFIG.apiKey)),
+    model: readString(raw?.model, readString(fromLegacy?.model, DEFAULT_CUSTOM_CONFIG.model)),
+    apiKey: readString(raw?.apiKey, readString(fromLegacy?.apiKey, DEFAULT_CUSTOM_CONFIG.apiKey)),
   }
 }
 
 export function resolveLLMConnection(config: LLMRefineConfig): ResolvedLLMConnection {
-  if (config.provider === 'anthropic') {
+  if (config.provider === 'custom-compatible') {
     return {
-      provider: 'anthropic',
-      endpoint: LLM_PROVIDERS.ANTHROPIC_ENDPOINT,
-      model: config.anthropic.model,
-      apiKey: config.anthropic.apiKey,
+      provider: 'custom-compatible',
+      endpoint: config.custom.endpoint,
+      model: config.custom.model,
+      apiKey: config.custom.apiKey,
     }
   }
-
-  if (config.provider === 'openai') {
-    return {
-      provider: 'openai',
-      endpoint: LLM_PROVIDERS.OPENAI_ENDPOINT,
-      model: config.openai.model,
-      apiKey: config.openai.apiKey,
-    }
-  }
-
-  if (config.provider === 'deepseek') {
-    return {
-      provider: 'deepseek',
-      endpoint: LLM_PROVIDERS.DEEPSEEK_ENDPOINT,
-      model: config.deepseek.model,
-      apiKey: config.deepseek.apiKey,
-    }
-  }
-
-  if (config.provider === 'openrouter') {
-    return {
-      provider: 'openrouter',
-      endpoint: LLM_PROVIDERS.OPENROUTER_ENDPOINT,
-      model: config.openrouter.model,
-      apiKey: config.openrouter.apiKey,
-    }
-  }
-
-  if (config.provider === 'tokendance') {
-    return {
-      provider: 'tokendance',
-      endpoint: LLM_PROVIDERS.TOKENDANCE_ENDPOINT,
-      model: config.tokendance.model,
-      apiKey: config.tokendance.apiKey,
-    }
-  }
-
+  const providerConfig = config[config.provider]
   return {
-    provider: 'custom-compatible',
-    endpoint: config.custom.endpoint,
-    model: config.custom.model,
-    apiKey: config.custom.apiKey,
+    provider: config.provider,
+    endpoint: BUILT_IN_PROVIDERS[config.provider].endpoint,
+    model: providerConfig.model,
+    apiKey: providerConfig.apiKey,
   }
 }
 
 export function normalizeLLMRefineConfig(config?: Partial<LLMRefineConfig>): LLMRefineConfig {
-  const rawConfig =
-    config && typeof config === 'object'
-      ? (config as Partial<LLMRefineConfig> & Record<string, unknown>)
-      : undefined
+  const rawConfig = isRecord(config) ? config : undefined
   const provider = normalizeProvider(rawConfig?.provider, rawConfig)
-  const openai = normalizeOpenAIConfig(rawConfig?.openai, rawConfig, provider)
-  const anthropic = normalizeAnthropicConfig(rawConfig?.anthropic, rawConfig, provider)
-  const deepseek = normalizeDeepSeekConfig(rawConfig?.deepseek, rawConfig, provider)
-  const openrouter = normalizeOpenRouterConfig(rawConfig?.openrouter, rawConfig, provider)
-  const tokendance = normalizeTokenDanceConfig(rawConfig?.tokendance, rawConfig, provider)
-  const custom = normalizeCustomConfig(rawConfig?.custom, rawConfig, provider)
-  const activeConnection = resolveLLMConnection({
-    ...defaultLLMRefineConfig,
-    provider,
-    openai,
-    anthropic,
-    deepseek,
-    openrouter,
-    tokendance,
-    custom,
-  })
+  const openai = normalizeBuiltInConfig('openai', rawConfig, provider)
+  const anthropic = normalizeBuiltInConfig('anthropic', rawConfig, provider)
+  const deepseek = normalizeBuiltInConfig('deepseek', rawConfig, provider)
+  const openrouter = normalizeBuiltInConfig('openrouter', rawConfig, provider)
+  const tokendance = normalizeBuiltInConfig('tokendance', rawConfig, provider)
+  const custom = normalizeCustomConfig(rawConfig, provider)
 
-  return {
+  const normalized: LLMRefineConfig = {
     ...defaultLLMRefineConfig,
-    enabled: readBoolean(rawConfig?.enabled, defaultLLMRefineConfig.enabled),
+    enabled:
+      typeof rawConfig?.enabled === 'boolean' ? rawConfig.enabled : defaultLLMRefineConfig.enabled,
     provider,
-    endpoint: activeConnection.endpoint,
-    model: activeConnection.model,
-    apiKey: activeConnection.apiKey,
     translateOutput: readTranslateOutputFlag(rawConfig),
     openai,
     anthropic,
@@ -358,6 +205,13 @@ export function normalizeLLMRefineConfig(config?: Partial<LLMRefineConfig>): LLM
     openrouter,
     tokendance,
     custom,
+  }
+  const active = resolveLLMConnection(normalized)
+  return {
+    ...normalized,
+    endpoint: active.endpoint,
+    model: active.model,
+    apiKey: active.apiKey,
   }
 }
 
@@ -369,7 +223,6 @@ export function buildLLMRequestEndpoint(connection: ResolvedLLMConnection): stri
       .replace(/\/messages$/, '')
     return baseUrl ? `${baseUrl}/messages` : ''
   }
-
   return buildRefineChatEndpoint(connection.endpoint)
 }
 
@@ -380,11 +233,9 @@ export function buildLLMRequestEndpoint(connection: ResolvedLLMConnection): stri
 export function buildLLMAttributionHeaders(
   connection: ResolvedLLMConnection,
 ): Record<string, string> {
-  if (connection.provider === 'tokendance') {
-    return { 'X-App-URL': LLM_PROVIDERS.TOKENDANCE_APP_URL }
-  }
-
-  return {}
+  return connection.provider === 'tokendance'
+    ? { 'X-App-URL': LLM_PROVIDERS.TOKENDANCE_APP_URL }
+    : {}
 }
 
 /**
@@ -394,25 +245,18 @@ export function buildLLMAttributionHeaders(
 export function buildDisabledReasoningPayloadFields(
   connection: ResolvedLLMConnection,
 ): Record<string, unknown> {
-  if (connection.provider === 'openai') {
-    return { reasoning_effort: 'none' }
+  switch (connection.provider) {
+    case 'openai':
+      return { reasoning_effort: 'none' }
+    case 'anthropic':
+      return { thinking: { type: 'disabled' }, output_config: { effort: 'low' } }
+    case 'deepseek':
+      return { thinking: { type: 'disabled' } }
+    case 'openrouter':
+      return { reasoning: { enabled: false, exclude: true } }
+    case 'tokendance':
+      return connection.model === 'deepseek-v4.1-flash' ? { thinking: { type: 'disabled' } } : {}
+    default:
+      return {}
   }
-
-  if (connection.provider === 'anthropic') {
-    return { thinking: { type: 'disabled' }, output_config: { effort: 'low' } }
-  }
-
-  if (connection.provider === 'deepseek') {
-    return { thinking: { type: 'disabled' } }
-  }
-
-  if (connection.provider === 'openrouter') {
-    return { reasoning: { enabled: false, exclude: true } }
-  }
-
-  if (connection.provider === 'tokendance' && connection.model === 'deepseek-v4.1-flash') {
-    return { thinking: { type: 'disabled' } }
-  }
-
-  return {}
 }

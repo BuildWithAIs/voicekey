@@ -49,3 +49,7 @@ export function classifyLinuxSession(
   if (env.XDG_SESSION_TYPE?.toLowerCase() === 'x11' || env.DISPLAY) return 'x11'
   return 'other'
 }
+
+export function resolveXdgConfigHome(homeDir: string, configHome?: string): string {
+  return configHome && path.isAbsolute(configHome) ? configHome : path.join(homeDir, '.config')
+}

@@ -1,8 +1,7 @@
 {
   "app": {
     "name": "Voice Key",
-    "tagline": "说出文字",
-    "version": "版本 {{version}}"
+    "tagline": "说出文字"
   },
   "theme": {
     "light": "浅色",
@@ -17,73 +16,23 @@
   "common": {
     "cancel": "取消",
     "loading": "加载中...",
-    "loadingHistory": "加载历史记录",
     "allTime": "全部",
-    "today": "今天",
-    "range": "范围",
     "unknownError": "未知错误"
   },
   "home": {
-    "title": "自然说话，完美成文",
-    "eyebrow": "概览",
-    "subtitle": "按住快捷键说出文字，松开即把内容注入到光标处。",
     "charUnit": "字",
-    "recent7": "近 7 天",
-    "greeting": {
-      "morning": "早上好",
-      "afternoon": "下午好",
-      "evening": "晚上好",
-      "night": "夜深了"
-    },
     "hero": {
-      "standby": "随时待命",
-      "holdToTalk": "按住说话",
-      "holdHint": "在任何应用里按住快捷键，说完即得文字"
+      "holdToTalk": "按住说话"
     },
     "stats": {
-      "totalCharacters": "识别字符总数",
-      "totalAudio": "录音总时长",
-      "recentChange": "{{range}} +{{value}}",
-      "todaySessions": "今日录音",
-      "todayDuration": "今日时长",
-      "todayCharacters": "今日字数",
-      "activeDays": "活跃天数",
-      "activeDaysHint": "坚持用语音记录",
-      "peakDay": "峰值日",
-      "peakDayValue": "{{date}} · {{value}} 字"
-    },
-    "range": {
-      "option_one": "最近 1 天",
-      "option_other": "最近 {{count}} 天",
-      "label_one": "最近 1 天",
-      "label_other": "最近 {{count}} 天",
-      "title_one": "最近 1 天",
-      "title_other": "最近 {{count}} 天"
+      "activeDays": "活跃天数"
     },
     "chart": {
-      "title": "语音输入趋势",
-      "description": "每天通过语音输入的字数",
-      "ariaLabel": "语音输入趋势",
-      "seriesLabel": "字符数",
       "days": "{{count}} 天",
-      "rangeSelectAriaLabel": "选择时间范围",
-      "rangePlaceholder": "最近 3 个月"
-    },
-    "summary": {
-      "avgPerDay": "日均",
-      "peakDay": "峰值日",
-      "peakDayValue": "{{date}} - {{value}}",
-      "noActivity": "暂无记录"
-    },
-    "change": {
-      "notEnough": "数据不足",
-      "noActivity": "暂无记录",
-      "newActivity": "新增活动",
-      "vsPrior": "较上期 {{value}}"
+      "rangeSelectAriaLabel": "选择时间范围"
     },
     "achievement": {
       "title": "语音输入概览",
-      "subtitle": "累计成果",
       "total": "累计语音输入",
       "audio": "累计录音",
       "dayUnit": "天",
@@ -127,7 +76,6 @@
       "active": "本期活跃",
       "average": "日均输入",
       "details": "查看每日明细",
-      "hideDetails": "收起每日明细",
       "daily": "每日明细",
       "emptyPeriod": "这个时间段还没有对应数据，可调整日期查看其他时段。",
       "columns": {
@@ -223,16 +171,12 @@
     "llmRefineConfig": "文本润色",
     "llmRefineEnabled": "启用润色",
     "llmRefineEnabledHelp": "在注入文本前，对转写结果进行整理、润色和结构化排版。",
-    "llmRefineManualHelp": "请填写 Base URL、模型和 API Key 以启用文本润色。",
     "translateOutput": "语音输入后翻译",
     "translateOutputHelp": "语音输入后，先整理转写内容，再译成目标语言；无需开启润色。",
     "refineEndpoint": "润色 Base URL",
     "refineEndpointPlaceholder": "https://api.openai.com/v1",
-    "refineEndpointHelp": "仅支持填写 Base URL，无需包含 /chat/completions，应用会自动补全请求路径。",
     "refineModel": "模型",
     "refineModelPlaceholder": "gpt-4.1-mini",
-    "refineModelTipTitle": "模型选择建议",
-    "refineModelHelp": "这里主要处理语音稿整理、润色和结构化排版。mini 或 lite 级别通常更快、更省钱，推荐优先考虑。",
     "refineApiKey": "API Key",
     "refineApiKeyPlaceholder": "输入你的 API Key",
     "deepSeekApiKeyPlaceholder": "输入你的 DeepSeek API Key",
@@ -291,7 +235,6 @@
     "localAsr": {
       "title": "标准识别",
       "help": "松键后整段识别，自动检测普通话、英语、粤语、日语和韩语。模型较小，适合日常输入。",
-      "ready": "已就绪",
       "download": "下载模型",
       "downloading": "下载中...",
       "downloadComplete": "模型已下载，可选择为当前识别模型。",
@@ -311,7 +254,6 @@
       "title": "实时识别",
       "help": "中英双语，边说边显示，原生标点与英文大小写；需要更多计算资源。",
       "downloadConfirmWeak": "这台电脑当前约 {{cpu}} 核、{{memory}} GB 内存，低于建议配置（6 核 CPU、16 GB 内存），使用时可能卡顿。仍要下载吗？",
-      "ready": "已就绪",
       "download": "下载模型",
       "downloading": "下载中...",
       "downloadComplete": "模型已下载，可选择为当前识别模型。",
@@ -330,16 +272,12 @@
     "languagePlaceholder": "选择语言",
     "languageChinese": "中文",
     "languageEnglish": "英文",
-    "saveConfig": "保存设置",
-    "savingConfig": "保存中...",
     "autoSave": {
       "saving": "正在保存更改...",
       "saved": "更改已保存",
       "error": "保存失败：{{message}}"
     },
     "result": {
-      "saveSuccess": "设置已保存！",
-      "saveError": "保存失败：{{message}}",
       "refineConfigRequired": "请先补全模型连接配置",
       "refineConnectionSuccess": "连接成功！",
       "refineConnectionFailed": "连接失败。",
@@ -348,10 +286,8 @@
       "refineConnectionBeforeEnableFailed": "模型连接验证失败，请检查模型和 API Key 后重试。",
       "hotkeyInvalid": "请先修复快捷键设置后再保存。"
     },
-    "saveNotice": "修改后需要点击“保存设置”才会生效（语言切换会立即生效）。",
     "translation": {
       "title": "翻译",
-      "description": "选中文本后按快捷键即可翻译。使用您已配置的模型连接，并优先避免逐字直译和中文式语序。",
       "enable": "启用翻译快捷键",
       "enableHelp": "选中文本后按翻译快捷键，将其译成目标语言。与语音输入翻译独立。",
       "targetLanguage": "目标语言",
@@ -394,8 +330,6 @@
     "translateHint": "在任意应用中选中文本，按下此快捷键即可翻译",
     "reset": "重置为默认",
     "cancel": "取消",
-    "save": "保存修改",
-    "saving": "保存中...",
     "loading": "加载设置中...",
     "recording": "录制中...",
     "record": "录制",
@@ -408,15 +342,10 @@
       "modifierOnly": "快捷键需要包含一个非修饰键"
     },
     "toast": {
-      "loadFailed": "加载设置失败",
       "invalid": "快捷键无效",
       "conflict": "快捷键冲突",
       "duplicate": "快捷键重复",
       "duplicateDesc": "两个快捷键不能相同",
-      "fix": "请修正快捷键配置",
-      "updated": "快捷键已更新",
-      "updatedDesc": "新快捷键将立即生效",
-      "saveFailed": "保存失败",
       "reset": "已重置为默认",
       "resetDesc": "点击保存以应用更改"
     }
@@ -425,8 +354,6 @@
     "title": "历史记录",
     "eyebrow": "听写历史",
     "clearTitle": "清空全部",
-    "groupCount_one": "{{formattedCount}} 条",
-    "groupCount_other": "{{formattedCount}} 条",
     "detailPlaceholder": "选择左侧的一条记录，在这里查看完整文字",
     "detail": {
       "chars": "字数",
@@ -467,22 +394,16 @@
     "retention": "永久保存在本机"
   },
   "hud": {
-    "finish": "完成",
     "cancel": "取消",
     "listening": "正在聆听",
     "thinking": "处理中...",
     "transcribing": "正在识别",
     "refining": "正在润色",
-    "stepTranscribing": "识别",
-    "stepRefining": "润色",
     "translating": "翻译中...",
-    "stepTranslating": "翻译",
-    "translated": "已翻译",
     "noTextSelected": "未选中文本",
     "translationError": "翻译失败",
     "translationEmpty": "翻译返回空文本",
     "refineConfigIncomplete": "文本润色配置不完整",
-    "done": "完成",
     "injected": "已输入",
     "error": "错误",
     "errorFallback": "发生错误",
@@ -523,10 +444,6 @@
     "seconds_one": "{{formattedCount}} 秒",
     "seconds_other": "{{formattedCount}} 秒",
     "hoursMinutes": "{{hours}} {{minutes}}"
-  },
-  "units": {
-    "characters_one": "{{formattedCount}} 字",
-    "characters_other": "{{formattedCount}} 字"
   },
   "dictionary": {
     "title": "用户词典",

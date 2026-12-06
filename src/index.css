@@ -24,10 +24,6 @@
   --input: oklch(0.915 0.006 80);
   --ring: oklch(0.755 0.176 63);
   --chart-1: oklch(0.755 0.176 63);
-  --chart-2: oklch(0.6658 0.1574 58.3183);
-  --chart-3: oklch(0.5553 0.1455 48.9975);
-  --chart-4: oklch(0.4732 0.1247 46.2007);
-  --chart-5: oklch(0.4137 0.1054 45.9038);
   --sidebar: oklch(0.965 0.007 80);
   --sidebar-foreground: oklch(0.26 0.014 60);
   --sidebar-primary: oklch(0.755 0.176 63);
@@ -39,7 +35,6 @@
   --font-sans:
     -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, 'PingFang SC', 'Microsoft YaHei',
     'Noto Sans SC', sans-serif;
-  --font-serif: 'Source Serif 4', 'Songti SC', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-display: 'Space Grotesk', -apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif;
   --radius: 0.625rem;
@@ -82,10 +77,6 @@
   --input: oklch(0.322 0.008 60);
   --ring: oklch(0.78 0.172 64);
   --chart-1: oklch(0.8 0.165 70);
-  --chart-2: oklch(0.6658 0.1574 58.3183);
-  --chart-3: oklch(0.4732 0.1247 46.2007);
-  --chart-4: oklch(0.5553 0.1455 48.9975);
-  --chart-5: oklch(0.4732 0.1247 46.2007);
   --sidebar: oklch(0.183 0.006 60);
   --sidebar-foreground: oklch(0.95 0.005 80);
   --sidebar-primary: oklch(0.78 0.172 64);
@@ -94,27 +85,6 @@
   --sidebar-accent-foreground: oklch(0.86 0.1 80);
   --sidebar-border: oklch(0.322 0.008 60);
   --sidebar-ring: oklch(0.78 0.172 64);
-  --font-sans:
-    -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, 'PingFang SC', 'Microsoft YaHei',
-    'Noto Sans SC', sans-serif;
-  --font-serif: 'Source Serif 4', 'Songti SC', serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --font-display: 'Space Grotesk', -apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif;
-  --radius: 0.625rem;
-  --shadow-x: 0px;
-  --shadow-y: 4px;
-  --shadow-blur: 8px;
-  --shadow-spread: -1px;
-  --shadow-opacity: 0.1;
-  --shadow-color: hsl(0 0% 0%);
-  --shadow-2xs: 0px 4px 8px -1px hsl(0 0% 0% / 0.05);
-  --shadow-xs: 0px 4px 8px -1px hsl(0 0% 0% / 0.05);
-  --shadow-sm: 0px 4px 8px -1px hsl(0 0% 0% / 0.1), 0px 1px 2px -2px hsl(0 0% 0% / 0.1);
-  --shadow: 0px 4px 8px -1px hsl(0 0% 0% / 0.1), 0px 1px 2px -2px hsl(0 0% 0% / 0.1);
-  --shadow-md: 0px 4px 8px -1px hsl(0 0% 0% / 0.1), 0px 2px 4px -2px hsl(0 0% 0% / 0.1);
-  --shadow-lg: 0px 4px 8px -1px hsl(0 0% 0% / 0.1), 0px 4px 6px -2px hsl(0 0% 0% / 0.1);
-  --shadow-xl: 0px 4px 8px -1px hsl(0 0% 0% / 0.1), 0px 8px 10px -2px hsl(0 0% 0% / 0.1);
-  --shadow-2xl: 0px 4px 8px -1px hsl(0 0% 0% / 0.25);
 }
 
 @theme inline {
@@ -138,10 +108,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -153,7 +119,6 @@
 
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
   --font-display: var(--font-display);
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -203,31 +168,6 @@ html.vk-theme-changing *::after {
   -webkit-app-region: no-drag;
 }
 
-/* 为交通灯按钮留出空间 */
-.macos-titlebar-space {
-  padding-top: env(titlebar-area-height, 52px);
-}
-
-/* 状态指示器 - 脉冲动画 */
-.status-indicator::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--chart-2);
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
 /* ============================================================
    重新设计：品牌化视觉工具类（声波 / 键帽 / 滚动条 / 渐变）
    ============================================================ */
@@ -253,24 +193,6 @@ html.vk-theme-changing *::after {
   transform: scaleY(0.42);
   transform-origin: center;
   opacity: 0.55;
-}
-.vk-wave.is-active .vk-wave-bar {
-  animation: vk-bar 1.1s ease-in-out infinite alternate;
-  opacity: 1;
-}
-@keyframes vk-bar {
-  from {
-    transform: scaleY(calc(0.18 * var(--wave-level, 1)));
-  }
-  to {
-    transform: scaleY(calc(1 * var(--wave-level, 1)));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .vk-wave.is-active .vk-wave-bar {
-    animation: none;
-    transform: scaleY(0.6);
-  }
 }
 
 /* 实体键帽 */
@@ -303,19 +225,6 @@ html.vk-theme-changing *::after {
     var(--primary),
     color-mix(in oklch, var(--primary) 72%, black)
   );
-}
-
-/* 录音键脉冲光环 */
-.vk-reckey {
-  animation: vk-reckey 1.4s ease-out infinite;
-}
-@keyframes vk-reckey {
-  0% {
-    box-shadow: 0 0 0 0 oklch(1 0 0 / 0.4);
-  }
-  100% {
-    box-shadow: 0 0 0 16px oklch(1 0 0 / 0);
-  }
 }
 
 /* 自定义滚动条 */

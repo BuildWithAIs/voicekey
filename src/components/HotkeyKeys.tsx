@@ -1,36 +1,16 @@
 import { useTranslation } from 'react-i18next'
+import { getHotkeyKeyLabel } from '@/lib/hotkey-utils'
 import { cn } from '@/lib/utils'
-
-const MAC_SYMBOLS: Record<string, string> = {
-  Command: '⌘',
-  Control: '⌃',
-  Alt: '⌥',
-  Shift: '⇧',
-  Space: '␣',
-  Enter: '↵',
-  Escape: 'Esc',
-}
-
-const WIN_SYMBOLS: Record<string, string> = {
-  Command: 'Win',
-  Control: 'Ctrl',
-  Alt: 'Alt',
-  Shift: 'Shift',
-  Space: 'Space',
-  Enter: 'Enter',
-  Escape: 'Esc',
-}
 
 interface HotkeyKeysProps {
   value: string
   className?: string
 }
 
-/** 把 Electron Accelerator 字符串渲染成一组实体键帽。 */
+/** Renders an Electron Accelerator string as physical keycaps. */
 export function HotkeyKeys({ value, className }: HotkeyKeysProps) {
   const { t } = useTranslation()
   const isMac = window.electronAPI?.platform === 'darwin'
-  const symbols = isMac ? MAC_SYMBOLS : WIN_SYMBOLS
   const parts = (value || '').split('+').filter(Boolean)
 
   if (parts.length === 0) {
@@ -39,9 +19,9 @@ export function HotkeyKeys({ value, className }: HotkeyKeysProps) {
 
   return (
     <span className={cn('inline-flex items-center gap-1', className)}>
-      {parts.map((p, i) => (
-        <kbd key={i} className={cn('vk-keycap', p === 'Space' && 'is-wide')}>
-          {symbols[p] || p}
+      {parts.map((part, index) => (
+        <kbd key={index} className={cn('vk-keycap', part === 'Space' && 'is-wide')}>
+          {getHotkeyKeyLabel(part, isMac)}
         </kbd>
       ))}
     </span>

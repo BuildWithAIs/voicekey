@@ -1,31 +1,24 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
 import {
   buildAccelerator,
   formatHotkey,
   hasNonModifierKey,
+  isAcceleratorModifier,
   isModifierOnly,
   normalizeKey,
 } from '@/lib/hotkey-utils'
+import { cn } from '@/lib/utils'
 
 interface HotkeyRecorderProps {
-  /** 当前快捷键值（Electron Accelerator 格式）*/
   value: string
-  /** 值变化回调 */
   onChange: (value: string) => void
-  /** 标签文本 */
   label: string
-  /** 描述文本 */
   description?: string
-  /** 是否禁用 */
   disabled?: boolean
-  /** 是否显示错误状态 */
   hasError?: boolean
-  /** 错误信息 */
   errorMessage?: string
-  /** 是否允许单修饰键（仅 PTT 按住说话支持，如单独的 Alt） */
   allowModifierOnly?: boolean
 }
 
@@ -42,9 +35,14 @@ export function HotkeyRecorder({
   const { t } = useTranslation()
   const [isRecording, setIsRecording] = useState(false)
   const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set())
-  // 使用 Ref 来保持最新的按键状态，解决 useEffect 依赖导致的监听器反复重绑问题
   const pressedKeysRef = useRef<Set<string>>(new Set())
   const recorderRef = useRef<HTMLDivElement>(null)
+
+  const resetRecording = useCallback(() => {
+    setIsRecording(false)
+    pressedKeysRef.current.clear()
+    setPressedKeys(new Set())
+  }, [])
 
   useEffect(() => {
     if (!isRecording || disabled) return
@@ -52,14 +50,10 @@ export function HotkeyRecorder({
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault()
       e.stopPropagation()
-
       if (e.key === 'Escape') {
-        setIsRecording(false)
-        pressedKeysRef.current.clear()
-        setPressedKeys(new Set())
+        resetRecording()
         return
       }
-
       const key = normalizeKey(e)
       if (key) {
         pressedKeysRef.current.add(key)
@@ -71,88 +65,63 @@ export function HotkeyRecorder({
       e.preventDefault()
       e.stopPropagation()
 
-      if (isModifierOnly(e.key)) {
-        if (pressedKeysRef.current.size === 1 && !hasNonModifierKey(pressedKeysRef.current)) {
-          if (!allowModifierOnly) {
-            toast.error(t('hotkey.toast.invalid'), {
-              description: t('hotkey.validation.modifierOnly'),
-            })
-            setIsRecording(false)
-            pressedKeysRef.current.clear()
-            setPressedKeys(new Set())
-            return
-          }
-
+      if (
+        isModifierOnly(e.key) &&
+        pressedKeysRef.current.size === 1 &&
+        !hasNonModifierKey(pressedKeysRef.current)
+      ) {
+        if (!allowModifierOnly) {
+          toast.error(t('hotkey.toast.invalid'), {
+            description: t('hotkey.validation.modifierOnly'),
+          })
+        } else {
           const accelerator = normalizeKey(e)
-          if (accelerator) {
-            onChange(accelerator)
-          }
-          setIsRecording(false)
-          pressedKeysRef.current.clear()
-          setPressedKeys(new Set())
-          return
+          if (accelerator) onChange(accelerator)
         }
+        resetRecording()
+        return
       }
 
       if (pressedKeysRef.current.size > 0) {
-        const modifiers = ['Command', 'Control', 'Alt', 'Shift']
-        const keysArray = [...pressedKeysRef.current]
-        const mainKeyCount = keysArray.filter((k) => !modifiers.includes(k)).length
-
+        const mainKeyCount = [...pressedKeysRef.current].filter(
+          (k) => !isAcceleratorModifier(k),
+        ).length
         if (mainKeyCount > 1) {
           toast.error(t('hotkey.toast.invalid'), {
             description: t('hotkey.validation.multiple'),
           })
-          setIsRecording(false)
-          pressedKeysRef.current.clear()
-          setPressedKeys(new Set())
-          return
+        } else {
+          const accelerator = buildAccelerator(pressedKeysRef.current)
+          if (accelerator) onChange(accelerator)
         }
-
-        const accelerator = buildAccelerator(pressedKeysRef.current)
-        if (accelerator) {
-          onChange(accelerator)
-        }
-        setIsRecording(false)
-        pressedKeysRef.current.clear()
-        setPressedKeys(new Set())
+        resetRecording()
       }
     }
 
     const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      if (recorderRef.current && !recorderRef.current.contains(target)) {
-        setIsRecording(false)
-        pressedKeysRef.current.clear()
-        setPressedKeys(new Set())
+      if (recorderRef.current && !recorderRef.current.contains(e.target as Node)) {
+        resetRecording()
       }
-    }
-
-    const handleBlur = () => {
-      setIsRecording(false)
-      pressedKeysRef.current.clear()
-      setPressedKeys(new Set())
     }
 
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
     window.addEventListener('mousedown', handleClickOutside)
-    window.addEventListener('blur', handleBlur)
+    window.addEventListener('blur', resetRecording)
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
       window.removeEventListener('mousedown', handleClickOutside)
-      window.removeEventListener('blur', handleBlur)
+      window.removeEventListener('blur', resetRecording)
     }
-  }, [allowModifierOnly, disabled, isRecording, onChange, t])
+  }, [allowModifierOnly, disabled, isRecording, onChange, resetRecording, t])
 
   const startRecording = useCallback(() => {
-    if (!disabled) {
-      setIsRecording(true)
-      pressedKeysRef.current.clear()
-      setPressedKeys(new Set())
-    }
+    if (disabled) return
+    setIsRecording(true)
+    pressedKeysRef.current.clear()
+    setPressedKeys(new Set())
   }, [disabled])
 
   const displayValue = isRecording
@@ -170,8 +139,7 @@ export function HotkeyRecorder({
           onClick={startRecording}
           className={cn(
             'flex-1 px-4 py-2.5 rounded-lg border cursor-pointer transition-[background-color,border-color,box-shadow,color]',
-            'bg-background text-foreground font-mono text-sm',
-            'select-none',
+            'bg-background text-foreground font-mono text-sm select-none',
             isRecording
               ? 'border-primary ring-2 ring-primary/30 animate-pulse'
               : 'border-border hover:border-primary/50',
@@ -200,7 +168,6 @@ export function HotkeyRecorder({
       </div>
 
       {description && !hasError && <p className="text-xs text-muted-foreground">{description}</p>}
-
       {hasError && errorMessage && <p className="text-xs text-destructive">{errorMessage}</p>}
     </div>
   )

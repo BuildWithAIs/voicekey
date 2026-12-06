@@ -1,6 +1,6 @@
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { PlatformEnvironment } from './linux-environment'
+import { resolveXdgConfigHome, type PlatformEnvironment } from './linux-environment'
 
 export const LINUX_AUTOSTART_FILENAME = 'com.buildwithais.voice-key.desktop'
 
@@ -42,10 +42,7 @@ export async function updateLinuxAutoLaunch(options: {
   executablePath: string
   configHome?: string
 }): Promise<void> {
-  const configHome =
-    options.configHome && path.isAbsolute(options.configHome)
-      ? options.configHome
-      : path.join(options.homeDir, '.config')
+  const configHome = resolveXdgConfigHome(options.homeDir, options.configHome)
   const autostartDir = path.join(configHome, 'autostart')
   const entryPath = path.join(autostartDir, LINUX_AUTOSTART_FILENAME)
 

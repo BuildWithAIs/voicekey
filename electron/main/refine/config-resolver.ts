@@ -1,17 +1,20 @@
 import { buildRefineSystemPrompt, OPENAI_CHAT } from '../../shared/constants'
-import { normalizeRefineBaseUrl } from '../../shared/refine-url'
 import {
   buildLLMRequestEndpoint,
   resolveLLMConnection,
   type ResolvedLLMConnection,
 } from '../../shared/llm-config'
+import { normalizeRefineBaseUrl } from '../../shared/refine-url'
 import type { LLMRefineConfig } from '../../shared/types'
 
-export interface ResolvedRefineRequestConfig {
+export interface ValidatedLLMConnection {
   endpoint: string
   apiKey: string
   model: string
   connection: ResolvedLLMConnection
+}
+
+export interface ResolvedRefineRequestConfig extends ValidatedLLMConnection {
   timeoutMs: number
   systemPrompt: string
 }
@@ -22,30 +25,34 @@ export interface ResolveRefineRequestConfigOptions {
   targetLanguage?: string
 }
 
-export function resolveRefineRequestConfig(
+export function resolveValidatedLLMConnection(
   refineConfig: LLMRefineConfig,
-  options: ResolveRefineRequestConfigOptions = {},
-): ResolvedRefineRequestConfig | null {
+): ValidatedLLMConnection | null {
   const connection = resolveLLMConnection(refineConfig)
   const baseUrl = normalizeRefineBaseUrl(connection.endpoint)
   const endpoint = buildLLMRequestEndpoint(connection)
   const model = connection.model.trim()
   const apiKey = connection.apiKey.trim()
 
-  if (!baseUrl || !endpoint || !model || !apiKey) {
-    return null
-  }
+  if (!baseUrl || !endpoint || !model || !apiKey) return null
 
   return {
     endpoint,
     model,
     apiKey,
-    connection: {
-      ...connection,
-      endpoint,
-      model,
-      apiKey,
-    },
+    connection: { ...connection, endpoint, model, apiKey },
+  }
+}
+
+export function resolveRefineRequestConfig(
+  refineConfig: LLMRefineConfig,
+  options: ResolveRefineRequestConfigOptions = {},
+): ResolvedRefineRequestConfig | null {
+  const validated = resolveValidatedLLMConnection(refineConfig)
+  if (!validated) return null
+
+  return {
+    ...validated,
     timeoutMs: OPENAI_CHAT.TIMEOUT_MS,
     systemPrompt: buildRefineSystemPrompt({
       glossaryTerms: options.glossaryTerms,

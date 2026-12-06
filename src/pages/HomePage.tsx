@@ -12,13 +12,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { getDefaultHotkeys } from '@electron/shared/constants'
 import type { HistorySummary } from '@electron/shared/types'
 import { useStatFormatters } from '@/lib/useStatFormatters'
 import { characterMilestones } from '@/lib/analytics'
 
 export default function HomePage() {
   const { t } = useTranslation()
-  const { formatNumber, formatDuration, locale } = useStatFormatters()
+  const { formatNumber, formatCompact, formatDuration } = useStatFormatters()
   const [pttKey, setPttKey] = useState('')
   const [stats, setStats] = useState<HistorySummary | null>(null)
   const [failed, setFailed] = useState(false)
@@ -65,9 +66,7 @@ export default function HomePage() {
 
   const milestones = characterMilestones(stats?.totalCharacters ?? 0)
   const target = milestones[milestones.length - 1]
-  const effectivePtt =
-    pttKey || (window.electronAPI.platform === 'darwin' ? 'Alt' : 'Control+Shift+Space')
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  const effectivePtt = pttKey || getDefaultHotkeys(window.electronAPI.platform).PTT
 
   return (
     <div className="achievement-home mx-auto max-w-[1200px] px-5 py-4 lg:px-7">
@@ -195,7 +194,7 @@ export default function HomePage() {
                       className="absolute -translate-x-1/2 whitespace-nowrap"
                       style={{ left: `${(value / target) * 100}%` }}
                     >
-                      {compact.format(value)}
+                      {formatCompact(value)}
                     </span>
                   ))}
                 </div>

@@ -1,17 +1,17 @@
 import axios from 'axios'
-import type { LLMRefineConfig, RefineConnectionResult } from '../../shared/types'
 import {
   buildDisabledReasoningPayloadFields,
   buildLLMAttributionHeaders,
 } from '../../shared/llm-config'
+import type { LLMRefineConfig, RefineConnectionResult } from '../../shared/types'
+import { resolveRefineRequestConfig, type ResolvedRefineRequestConfig } from './config-resolver'
+import { RefineGlossaryCache } from './glossary-cache'
 import {
   extractAxiosErrorMessage,
   extractMessageContent,
   requestChatCompletion,
-  type ChatCompletionPayload,
+  type OpenAIResponse,
 } from './openai-client'
-import { resolveRefineRequestConfig } from './config-resolver'
-import { RefineGlossaryCache } from './glossary-cache'
 
 export interface TextRefiner {
   isEnabled: () => boolean
@@ -45,11 +45,10 @@ function buildTranscriptUserMessage(input: string): string {
 
 export class RefineService implements TextRefiner {
   private deps: RefineServiceDeps
-  private glossaryCache: RefineGlossaryCache
+  private glossaryCache = new RefineGlossaryCache()
 
   constructor(deps: RefineServiceDeps) {
     this.deps = deps
-    this.glossaryCache = new RefineGlossaryCache()
   }
 
   isEnabled(): boolean {
@@ -66,51 +65,22 @@ export class RefineService implements TextRefiner {
   }
 
   async refineText(input: string): Promise<string> {
-    const refineConfig = this.deps.getRefineConfig()
-    if (!refineConfig.enabled && !refineConfig.translateOutput) {
-      return input
-    }
+    if (!this.isEnabled()) return input
 
     const resolvedConfig = this.resolveConfig()
     if (!resolvedConfig) {
       throw new Error('Text refinement config is incomplete')
     }
 
-    const payload: ChatCompletionPayload = {
-      model: resolvedConfig.model,
-      messages: [
-        {
-          role: 'system',
-          content: resolvedConfig.systemPrompt,
-        },
-        {
-          role: 'user',
-          content: buildTranscriptUserMessage(input),
-        },
-      ],
-      ...buildDisabledReasoningPayloadFields(resolvedConfig.connection),
-    }
-
     try {
-      const response = await requestChatCompletion(
-        resolvedConfig.endpoint,
-        resolvedConfig.apiKey,
-        payload,
-        resolvedConfig.timeoutMs,
-        buildLLMAttributionHeaders(resolvedConfig.connection),
-        resolvedConfig.connection.provider,
-      )
+      const response = await this.callRefinement(resolvedConfig, input)
       const refinedText = extractMessageContent(response)
-      if (!refinedText) {
-        throw new Error('Text refinement returned empty text')
-      }
-
+      if (!refinedText) throw new Error('Text refinement returned empty text')
       return refinedText
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         throw new Error(`Text refinement failed: ${extractAxiosErrorMessage(error)}`)
       }
-
       throw error
     }
   }
@@ -118,47 +88,20 @@ export class RefineService implements TextRefiner {
   async testConnection(configOverride: LLMRefineConfig): Promise<RefineConnectionResult> {
     const resolvedConfig = this.resolveConfig(configOverride)
     if (!resolvedConfig) {
-      return {
-        ok: false,
-        message: 'Text refinement config is incomplete',
-      }
+      return { ok: false, message: 'Text refinement config is incomplete' }
     }
 
     try {
-      await requestChatCompletion(
-        resolvedConfig.endpoint,
-        resolvedConfig.apiKey,
-        {
-          model: resolvedConfig.model,
-          messages: [
-            {
-              role: 'system',
-              content: resolvedConfig.systemPrompt,
-            },
-            {
-              role: 'user',
-              content: buildTranscriptUserMessage(TEST_CONNECTION_TRANSCRIPT),
-            },
-          ],
-          ...buildDisabledReasoningPayloadFields(resolvedConfig.connection),
-        },
-        resolvedConfig.timeoutMs,
-        buildLLMAttributionHeaders(resolvedConfig.connection),
-        resolvedConfig.connection.provider,
-      )
-
+      await this.callRefinement(resolvedConfig, TEST_CONNECTION_TRANSCRIPT)
       return { ok: true }
     } catch (error: unknown) {
-      if (axios.isAxiosError(error)) {
-        return {
-          ok: false,
-          message: extractAxiosErrorMessage(error),
-        }
-      }
-
       return {
         ok: false,
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: axios.isAxiosError(error)
+          ? extractAxiosErrorMessage(error)
+          : error instanceof Error
+            ? error.message
+            : 'Unknown error',
       }
     }
   }
@@ -174,6 +117,27 @@ export class RefineService implements TextRefiner {
       const message = error instanceof Error ? error.message : 'Unknown error'
       console.warn(`[RefineService] Failed to refresh remote glossary, using fallback: ${message}`)
     }
+  }
+
+  private callRefinement(
+    config: ResolvedRefineRequestConfig,
+    transcript: string,
+  ): Promise<OpenAIResponse> {
+    return requestChatCompletion(
+      config.endpoint,
+      config.apiKey,
+      {
+        model: config.model,
+        messages: [
+          { role: 'system', content: config.systemPrompt },
+          { role: 'user', content: buildTranscriptUserMessage(transcript) },
+        ],
+        ...buildDisabledReasoningPayloadFields(config.connection),
+      },
+      config.timeoutMs,
+      buildLLMAttributionHeaders(config.connection),
+      config.connection.provider,
+    )
   }
 
   private resolveConfig(configOverride?: LLMRefineConfig) {

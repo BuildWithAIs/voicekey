@@ -67,10 +67,7 @@ export default function MainLayout({ children, currentRoute }: MainLayoutProps) 
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
               const Icon = item.icon
-              const isActive =
-                currentRoute === item.path ||
-                (currentRoute === '/' && item.path === '/home') ||
-                (currentRoute === '' && item.path === '/home')
+              const isActive = currentRoute === item.path
               return (
                 <button
                   key={item.path}
