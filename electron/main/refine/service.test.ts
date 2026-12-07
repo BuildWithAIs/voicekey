@@ -70,14 +70,19 @@ describe('RefineService dictation requests', () => {
     expect(requestChatCompletionMock).toHaveBeenCalledTimes(1)
   })
 
-  it('explicitly disables thinking in the single refinement request', async () => {
+  it('explicitly disables thinking and wraps raw speech in transcript tags', async () => {
     const service = createService()
+    const raw = '这是一段需要整理的长文本，但不应该触发推理模式。'
 
-    await service.refineText('这是一段需要整理的长文本，但不应该触发推理模式。')
+    await service.refineText(raw)
 
     const payload = requestChatCompletionMock.mock.calls[0]?.[2]
     expect(payload).toMatchObject({
       thinking: { type: 'disabled' },
+    })
+    expect(payload?.messages[1]).toEqual({
+      role: 'user',
+      content: expect.stringContaining(`<transcript>\n${raw}\n</transcript>`),
     })
     expect(requestChatCompletionMock).toHaveBeenCalledTimes(1)
   })

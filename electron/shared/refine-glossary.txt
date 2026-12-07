@@ -16,8 +16,8 @@ Harness Engineering
 Pi Agent
 Qwen
 Llama
-cursor
+Cursor
 Kimi
-DeepSeeK
+DeepSeek
 MiniMax
 Voice Key
