@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
   type AppConfig,
-  type ASRMode,
+  type ASRModelKey,
   type AudioChunkPayload,
   type ConfigSecretRequest,
   type HistoryPageRequest,
@@ -53,6 +53,13 @@ const electronAPI = {
   deleteLocalASR: (): Promise<LocalASRStatus> => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_ASR_DELETE),
   onLocalASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) =>
     subscribe(IPC_CHANNELS.LOCAL_ASR_DOWNLOAD_PROGRESS, callback),
+  getQwen3ASRStatus: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.QWEN3_ASR_STATUS),
+  downloadQwen3ASR: (): Promise<LocalASRStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.QWEN3_ASR_DOWNLOAD),
+  deleteQwen3ASR: (): Promise<LocalASRStatus> => ipcRenderer.invoke(IPC_CHANNELS.QWEN3_ASR_DELETE),
+  onQwen3ASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) =>
+    subscribe(IPC_CHANNELS.QWEN3_ASR_DOWNLOAD_PROGRESS, callback),
   getStreamingASRStatus: (): Promise<LocalASRStatus> =>
     ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_STATUS),
   downloadStreamingASR: (): Promise<LocalASRStatus> =>
@@ -61,9 +68,9 @@ const electronAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.STREAMING_ASR_DELETE),
   onStreamingASRDownloadProgress: (callback: (progress: LocalASRDownloadProgress) => void) =>
     subscribe(IPC_CHANNELS.STREAMING_ASR_DOWNLOAD_PROGRESS, callback),
-  cancelASRDownload: (mode: ASRMode): Promise<void> =>
+  cancelASRDownload: (mode: ASRModelKey): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.ASR_DOWNLOAD_CANCEL, mode),
-  openASRModelDirectory: (mode: ASRMode): Promise<void> =>
+  openASRModelDirectory: (mode: ASRModelKey): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.ASR_MODEL_DIRECTORY_OPEN, mode),
   getHostCapabilities: (): Promise<HostCapabilities> =>
     ipcRenderer.invoke(IPC_CHANNELS.HOST_CAPABILITIES_GET),

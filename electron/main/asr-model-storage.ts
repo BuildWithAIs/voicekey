@@ -1,10 +1,11 @@
 import { app, shell } from 'electron'
 import fs from 'fs'
 import path from 'node:path'
-import type { ASRMode } from '../shared/types'
+import type { ASRModelKey } from '../shared/types'
 
-const ASR_INSTALL_DIR_NAMES: Record<ASRMode, string> = {
+const ASR_INSTALL_DIR_NAMES: Record<ASRModelKey, string> = {
   classic: 'sensevoice',
+  'qwen3-asr': 'qwen3-asr',
   streaming: 'x-asr-480ms',
 }
 const MANAGED_INSTALL_DIR_NAMES = new Set(Object.values(ASR_INSTALL_DIR_NAMES))
@@ -20,11 +21,11 @@ export function removeLegacyStreamingASRInstallDirs(storageDir = getASRModelStor
   }
 }
 
-export function getASRModelInstallDir(mode: ASRMode): string {
+export function getASRModelInstallDir(mode: ASRModelKey): string {
   return path.join(getASRModelStorageDir(), ASR_INSTALL_DIR_NAMES[mode])
 }
 
-export async function openASRModelInstallDir(mode: ASRMode): Promise<void> {
+export async function openASRModelInstallDir(mode: ASRModelKey): Promise<void> {
   const installDir = getASRModelInstallDir(mode)
   fs.mkdirSync(installDir, { recursive: true })
   const errorMessage = await shell.openPath(installDir)

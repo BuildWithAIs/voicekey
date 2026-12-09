@@ -112,6 +112,7 @@ describe('ConfigManager local ASR migration', () => {
       microphoneDeviceId: 'microphone-id',
       microphoneDeviceLabel: 'Desk microphone',
       streamingEnabled: false,
+      classicModel: 'sensevoice',
     })
     expect(getPath(mocks.lastStoreData, 'asr')).toEqual(manager.getASRConfig())
   })
@@ -136,6 +137,7 @@ describe('ConfigManager local ASR migration', () => {
       microphoneDeviceId: '',
       microphoneDeviceLabel: '',
       streamingEnabled: false,
+      classicModel: 'sensevoice',
     })
   })
 
@@ -156,6 +158,7 @@ describe('ConfigManager local ASR migration', () => {
       microphoneDeviceId: 'device-1',
       microphoneDeviceLabel: 'USB microphone',
       streamingEnabled: false,
+      classicModel: 'sensevoice',
     })
   })
 
@@ -169,7 +172,20 @@ describe('ConfigManager local ASR migration', () => {
       microphoneDeviceId: '',
       microphoneDeviceLabel: '',
       streamingEnabled: true,
+      classicModel: 'sensevoice',
     })
+  })
+
+  it('persists classicModel selection and rejects unknown model identifiers', () => {
+    const manager = createManager({})
+
+    manager.setASRConfig({ classicModel: 'qwen3-asr' })
+    expect(manager.getASRConfig().classicModel).toBe('qwen3-asr')
+
+    manager.setASRConfig({
+      classicModel: 'unknown-model',
+    } as unknown as Partial<ASRConfig>)
+    expect(manager.getASRConfig().classicModel).toBe('qwen3-asr')
   })
 })
 

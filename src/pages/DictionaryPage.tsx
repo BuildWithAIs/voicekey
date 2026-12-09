@@ -72,8 +72,10 @@ export default function DictionaryPage() {
     )
   }
 
-  const streaming = config.asr.streamingEnabled
+  const streaming = config.asr.streamingEnabled ?? false
+  const qwen3Selected = !streaming && config.asr.classicModel === 'qwen3-asr'
   const refinementEnabled = config.llmRefine.enabled || config.llmRefine.translateOutput
+  const localHotwordsActive = streaming || qwen3Selected
 
   return (
     <div className="mx-auto max-w-[1040px] space-y-6 px-6 py-7 sm:px-8">
@@ -110,18 +112,26 @@ export default function DictionaryPage() {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium">
-            {t(streaming ? 'dictionary.streamingMode' : 'dictionary.classicMode')}
+            {t(
+              streaming
+                ? 'dictionary.streamingMode'
+                : qwen3Selected
+                  ? 'dictionary.qwen3Mode'
+                  : 'dictionary.classicMode',
+            )}
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {t(
               streaming
                 ? 'dictionary.streaming'
-                : refinementEnabled
-                  ? 'dictionary.classic'
-                  : 'dictionary.inactive',
+                : qwen3Selected
+                  ? 'dictionary.qwen3'
+                  : refinementEnabled
+                    ? 'dictionary.classic'
+                    : 'dictionary.inactive',
             )}
           </p>
-          {!streaming && !refinementEnabled && (
+          {!localHotwordsActive && !refinementEnabled && (
             <a
               href="#/settings"
               className="inline-block text-xs font-medium text-primary hover:underline"

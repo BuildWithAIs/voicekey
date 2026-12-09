@@ -21,20 +21,21 @@ type WorkerCommand =
   | { id: number; command: 'verify'; modelDir: string }
 
 type OfflineStream = {
-  acceptWaveform(sampleRate: number, samples: Float32Array): void
-  free(): void
+  acceptWaveform(waveform: { sampleRate: number; samples: Float32Array }): void
 }
 
 type OfflineRecognizer = {
   createStream(): OfflineStream
   decode(stream: OfflineStream): void
   getResult(stream: OfflineStream): { text?: string }
-  free(): void
 }
 
 type SherpaModule = {
-  createOfflineRecognizer(config: unknown): OfflineRecognizer
-  readWave(audioFilePath: string): { samples: Float32Array; sampleRate: number }
+  OfflineRecognizer: new (config: unknown) => OfflineRecognizer
+  readWave(
+    audioFilePath: string,
+    enableExternalBuffer?: boolean,
+  ): { samples: Float32Array; sampleRate: number }
 }
 
 if (!parentPort) {
@@ -50,7 +51,7 @@ let cachedRecognizer: OfflineRecognizer | null = null
 let cachedRecognizerModelDir: string | null = null
 
 function createRecognizer(modelDir: string): OfflineRecognizer {
-  return sherpa.createOfflineRecognizer({
+  return new sherpa.OfflineRecognizer({
     featConfig: { sampleRate: data.audioConfig.sampleRate, featureDim: 80 },
     modelConfig: {
       senseVoice: {
@@ -67,7 +68,6 @@ function createRecognizer(modelDir: string): OfflineRecognizer {
 }
 
 function releaseCachedRecognizer(): void {
-  cachedRecognizer?.free()
   cachedRecognizer = null
   cachedRecognizerModelDir = null
 }
@@ -82,12 +82,12 @@ function getCachedRecognizer(modelDir: string): OfflineRecognizer {
 }
 
 function verifyModel(modelDir: string): void {
-  const recognizer = createRecognizer(modelDir)
-  recognizer.free()
+  createRecognizer(modelDir)
 }
 
 function transcribe(audioFilePath: string, modelDir: string): LocalASRRunResult {
-  const wave = sherpa.readWave(audioFilePath)
+  // Electron's V8 sandbox forbids N-API external ArrayBuffers; copy into a V8-owned Float32Array.
+  const wave = sherpa.readWave(audioFilePath, false)
   if (!(wave.samples instanceof Float32Array) || wave.samples.length === 0) {
     return { stdout: '', stderr: 'Local ASR input audio contains no samples' }
   }
@@ -100,14 +100,10 @@ function transcribe(audioFilePath: string, modelDir: string): LocalASRRunResult 
 
   const recognizer = getCachedRecognizer(modelDir)
   const stream = recognizer.createStream()
-  try {
-    stream.acceptWaveform(wave.sampleRate, wave.samples)
-    recognizer.decode(stream)
-    const result = recognizer.getResult(stream)
-    return { stdout: result.text || '', stderr: '' }
-  } finally {
-    stream.free()
-  }
+  stream.acceptWaveform({ sampleRate: wave.sampleRate, samples: wave.samples })
+  recognizer.decode(stream)
+  const result = recognizer.getResult(stream)
+  return { stdout: result.text || '', stderr: '' }
 }
 
 function getErrorMessage(error: unknown): string {

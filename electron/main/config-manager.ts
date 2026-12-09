@@ -42,6 +42,7 @@ const defaultConfig: ConfigSchema = {
     microphoneDeviceId: '',
     microphoneDeviceLabel: '',
     streamingEnabled: false,
+    classicModel: 'sensevoice',
   },
   llmRefine: defaultLLMRefineConfig,
   hotkey: {
@@ -135,6 +136,10 @@ function normalizeASRConfig(config: unknown, fallback?: ASRConfig): ASRConfig {
       typeof raw.streamingEnabled === 'boolean'
         ? raw.streamingEnabled
         : (fallback?.streamingEnabled ?? false),
+    classicModel:
+      raw.classicModel === 'qwen3-asr' || raw.classicModel === 'sensevoice'
+        ? raw.classicModel
+        : (fallback?.classicModel ?? 'sensevoice'),
   }
 }
 

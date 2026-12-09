@@ -21,6 +21,7 @@ const INITIAL_CONFIG: AppConfig = {
     microphoneDeviceId: '',
     microphoneDeviceLabel: '',
     streamingEnabled: false,
+    classicModel: 'sensevoice',
   },
   llmRefine: defaultLLMRefineConfig,
   hotkey: { pttKey: '', toggleSettings: '', translateKey: '' },
@@ -33,6 +34,7 @@ const isAppDirty = (a: AppConfig['app'], b: AppConfig['app']) =>
 const isAsrDirty = (a: AppConfig['asr'], b: AppConfig['asr']) =>
   (a.lowVolumeMode ?? false) !== (b.lowVolumeMode ?? false) ||
   (a.streamingEnabled ?? false) !== (b.streamingEnabled ?? false) ||
+  (a.classicModel ?? 'sensevoice') !== (b.classicModel ?? 'sensevoice') ||
   (a.microphoneDeviceId ?? '') !== (b.microphoneDeviceId ?? '') ||
   (a.microphoneDeviceLabel ?? '') !== (b.microphoneDeviceLabel ?? '')
 

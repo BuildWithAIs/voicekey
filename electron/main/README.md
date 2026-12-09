@@ -20,19 +20,23 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 - `history-manager.test.ts` - 覆盖旧数据迁移、重复启动、分页顺序、搜索、统计、删除与损坏数据。
 - `hotkey-manager.ts` - Electron `globalShortcut` 管理。
 - `iohook-manager.ts` - Windows、macOS 与 Linux X11 的 `uiohook-napi` 键盘监听；原生模块按需加载，Hyprland Wayland 不初始化该后端；提供严格命中与忽略额外按键的持续按住检测。
-- `asr-provider.ts` - 本地 ASR 转写函数 `transcribeLocalAudio`，调用 SenseVoiceSmall int8 并规范化识别结果。
-- `asr-runtime-controller.ts` - 共享的本地/流式 ASR 运行时与模型资产控制器，统一管理 Worker 生命周期、超时、内存监控、自适应空闲卸载、模型清单、可恢复下载、验证与删除。
-- `asr-model-storage.ts` - 统一管理 `userData/local-asr` 模型根目录；按识别模式打开对应的模型安装目录，仅允许递归删除白名单中的直接子目录，并在启动时幂等清理已退役的 Paraformer/独立标点模型目录。
-- `asr-model-storage.test.ts` - 模型目录打开映射、删除路径保护与旧流式资产清理回归测试，确保只保留 SenseVoice/X-ASR 活跃目录，并拒绝根目录、嵌套目录和目录外路径。
-- `download-region.ts` - 模型实际下载前通过 Cloudflare trace 静默解析公网出口的两位国家码；不存储、不记录公网 IP，4 秒内检测失败则保持配置顺序。`CN` 优先 ModelScope，其他已知国家优先 Hugging Face。
+- `asr-provider.ts` - 本地离线 ASR 转写入口 `transcribeLocalAudio`，按配置 `asr.classicModel` 分发到 `Qwen3-ASR-0.6B int8`（高精度）或 `SenseVoiceSmall int8`（旧版兼容）并规范化识别结果。
+- `asr-runtime-controller.ts` - 共享的本地/流式 ASR 运行时与模型资产控制器，基于原生 `sherpa-onnx-node` 统一管理 Worker 生命周期、超时、内存监控、自适应空闲卸载、模型清单、可恢复下载、验证与删除。
+- `asr-model-storage.ts` - 统一管理 `userData/local-asr` 模型根目录；按识别模型（`qwen3-asr` / `classic` / `streaming`）打开对应的模型安装目录，仅允许递归删除白名单中的直接子目录，并在启动时幂等清理已退役的 Paraformer/独立标点模型目录。
+- `asr-model-storage.test.ts` - 模型目录打开映射、删除路径保护与旧流式资产清理回归测试，确保保留 `sensevoice`、`qwen3-asr` 与 `x-asr-480ms` 活跃目录，并拒绝根目录、嵌套目录和目录外路径。
+- `download-region.ts` - 模型实际下载前通过 Cloudflare trace 静默解析公网出口的两位国家码；不存储、不记录公网 IP，4 秒内检测失败则保持配置顺序。`CN` 优先 ModelScope 与 `hf-mirror.com`，其他已知国家优先 Hugging Face。
 - `download-region.test.ts` - 公网国家码解析、检测失败降级，以及中国/美国/其他海外下载源排序的回归测试。
 - `download-sources.ts` - 按地域排序后的顺序尝试模型下载源；首选源失败后自动切换备用源，全部失败才返回错误。
-- `local-asr-manager.ts` - 经典模式的 SenseVoiceSmall int8 ONNX 模型状态检测、原路径按需下载、SHA-256 校验、显式删除与 worker 线程自动识别普通话、英语、粤语、日语和韩语；空闲 5 分钟释放模型，电池供电或内存压力时缩短到 1 分钟，删除前也会先终止 worker。
-- `local-asr-worker.ts` - Worker 线程内创建并缓存 `sherpa-onnx` recognizer，执行模型校验与本地 WAV 转写，避免阻塞主进程。
-- `streaming-asr-manager.ts` - 管理 X-ASR-zh-en 480 ms 模型目录与可恢复下载；公网国家为中国时 ModelScope 优先，美国及其他海外网络时 Hugging Face 优先，两源均会完整回退并校验每个文件；负责流式会话、PCM 队列、显式删除、已消费帧确认、5 秒积压上限、可中断推理和自适应空闲卸载。
+- `local-asr-manager.ts` - 旧版标准识别（SenseVoiceSmall int8）ONNX 模型状态检测、按需下载、SHA-256 校验、显式删除与 worker 线程识别；保留向后兼容以便老用户平滑迁移。
+- `local-asr-worker.ts` - Worker 线程内通过原生 `sherpa-onnx-node` 创建并缓存 SenseVoice `OfflineRecognizer`，执行模型校验与本地 WAV 转写。
+- `qwen3-asr-audio.ts` - `Qwen3-ASR-0.6B` 的个人词典热词格式化、超长录音（>25s）低能量静音切分以及分段文本拼接工具。
+- `qwen3-asr-audio.test.ts` - 覆盖热词去重清理、短音频直通、长音频静音切分与中英文分段拼接。
+- `qwen3-asr-manager.ts` - 高精度识别模型 `Qwen3-ASR-0.6B int8` 的状态检测、按地域排序的双源可恢复下载、SHA-256 校验、显式删除、WAV 文件转写与流式 Two-Pass PCM 精修接口；自动透传个人词典热词。
+- `qwen3-asr-worker.ts` - Worker 线程内通过原生 `sherpa-onnx-node` 缓存 Qwen3-ASR `OfflineRecognizer`（按模型目录与热词变化重建），支持整段 WAV 与内存 PCM 输入及超长音频分段解码。
+- `streaming-asr-manager.ts` - 管理 X-ASR-zh-en 480 ms 模型目录与可恢复下载；负责流式会话、PCM 队列、显式删除、已消费帧确认、5 秒积压上限、可中断推理和自适应空闲卸载。当 `Qwen3-ASR-0.6B` 已下载就绪时，同步缓存会话 PCM 并在松键后自动执行 Two-Pass 高精度定稿（异常时平滑回退到流式草稿）。
 - `streaming-asr-audio.ts` - 维护单次流式会话的真实输入采样率，阻止中途切换，并按该采样率计算收尾静音的样本数。
 - `streaming-asr-audio.test.ts` - 覆盖 48 kHz 输入采样率保持、异常采样率切换拒绝，以及 500 ms 收尾静音样本数。
-- `streaming-asr-worker.ts` - Worker 线程内缓存在线 Zipformer2 Transducer recognizer，顺序接收 PCM、处理端点、合并分段；结束时沿用该会话真实输入采样率补 500 ms 静音刷新末词，并输出带模型原生标点与英文大小写的 partial/final text。
+- `streaming-asr-worker.ts` - Worker 线程内通过原生 `sherpa-onnx-node` 缓存在线 Zipformer2 Transducer recognizer，顺序接收 PCM、处理端点、合并分段；结束时沿用该会话真实输入采样率补 500 ms 静音刷新末词，并输出带模型原生标点与英文大小写的 partial/final text。
 - `streaming-asr-text.ts` - 对齐 X-ASR 官方部署层的文本规范化：只清理中文字符/标点和 ASCII 标点前的模型 token 空格，不改写词语或中英边界。
 - `refine/` - 文本润色模块，使用 OpenAI-compatible Chat Completions 或 Anthropic Messages 做后处理、动态 prompt 组装、远程术语表缓存刷新与连接校验。
 - `translation/` - 文本翻译模块，通过快捷键复制选中文本 → LLM API 翻译 → 粘贴替换，复用润色 API 配置。
@@ -65,10 +69,11 @@ This vocabulary is a decoding-bias approximation, not the training tokenizer.
 
 ## ASR resource and download limits
 
-- `asr-runtime-policy.ts` budgets inference to one thread on battery and at most
-  two on AC, watches main-process RSS including WASM (1.5–2 GiB according to host
-  memory), and serializes model-management operations. Only one model is retained
-  after session completion; idle timers recheck battery/memory conditions.
+- `asr-runtime-policy.ts` budgets inference to one thread on battery and up to
+  four on AC (capped at half of logical cores), watches main-process RSS including
+  native ONNX Runtime allocations (2.5–4 GiB according to host memory), and
+  serializes model-management operations. Idle timers recheck battery/memory
+  conditions.
 - `asr-download.ts` streams HTTPS downloads with cancellation and a size bound,
   throttles progress, verifies SHA-256, and reuses completed staging files across
   failure, cancellation and restart. Unfinished files restart from zero.

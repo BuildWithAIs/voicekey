@@ -9,6 +9,7 @@ import { t } from '../i18n'
 import { configManager } from '../config-manager'
 import { abortChunkSession, hasReceivedFinalChunk, hasReceivedStreamingFinal } from './processor'
 import { cancelLocalASR, getLocalASRStatus, releaseLocalASR } from '../local-asr-manager'
+import { cancelQwen3ASR, getQwen3ASRStatus, releaseQwen3ASR } from '../qwen3-asr-manager'
 import {
   cancelStreamingASRSession,
   getStreamingASRStatus,
@@ -75,14 +76,23 @@ async function endSession(sessionId: string, abort: boolean): Promise<void> {
   cleanup = (async () => {
     if (abort) {
       abortChunkSession(sessionId)
-      await Promise.all([
-        stopCapture(sessionId),
-        session.asrMode === 'streaming' ? cancelStreamingASRSession(sessionId) : cancelLocalASR(),
-      ])
+      const cancelRecognition =
+        session.asrMode === 'streaming'
+          ? cancelStreamingASRSession(sessionId)
+          : session.classicModel === 'qwen3-asr'
+            ? cancelQwen3ASR()
+            : cancelLocalASR()
+      await Promise.all([stopCapture(sessionId), cancelRecognition])
     }
     // A mode change during recording takes effect here, before another model loads.
-    if (configManager.getASRConfig().streamingEnabled) await releaseLocalASR()
-    else await releaseStreamingASR()
+    const nextAsr = configManager.getASRConfig()
+    if (nextAsr.streamingEnabled) {
+      await releaseLocalASR()
+    } else if (nextAsr.classicModel === 'qwen3-asr') {
+      await Promise.all([releaseLocalASR(), releaseStreamingASR()])
+    } else {
+      await Promise.all([releaseQwen3ASR(), releaseStreamingASR()])
+    }
   })()
     .catch((error: unknown) => {
       console.error(
@@ -139,10 +149,22 @@ export async function handleStartRecording(): Promise<void> {
   }
   const asrConfig = configManager.getASRConfig()
   const asrMode = asrConfig.streamingEnabled ? 'streaming' : 'classic'
-  const model = asrMode === 'streaming' ? getStreamingASRStatus() : getLocalASRStatus()
+  const classicModel = asrConfig.classicModel ?? 'sensevoice'
+  const model =
+    asrMode === 'streaming'
+      ? getStreamingASRStatus()
+      : classicModel === 'qwen3-asr'
+        ? getQwen3ASRStatus()
+        : getLocalASRStatus()
   if (!model.ready || model.downloading) {
     showErrorAndHide(
-      t(asrMode === 'streaming' ? 'errors.streamingModelMissing' : 'errors.localModelMissing'),
+      t(
+        asrMode === 'streaming'
+          ? 'errors.streamingModelMissing'
+          : classicModel === 'qwen3-asr'
+            ? 'errors.qwen3ModelMissing'
+            : 'errors.localModelMissing',
+      ),
     )
     createSettingsWindow()
     return
@@ -158,6 +180,7 @@ export async function handleStartRecording(): Promise<void> {
     startTime: new Date(),
     status: 'recording',
     asrMode,
+    classicModel: asrMode === 'classic' ? classicModel : undefined,
     lowVolumeMode: asrConfig.lowVolumeMode ?? false,
   }
   console.log('[Audio:Session] Recording started', { sessionId, asrMode })

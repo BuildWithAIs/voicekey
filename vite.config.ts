@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
           entry: {
             main: 'electron/main/main.ts',
             'local-asr-worker': 'electron/main/local-asr-worker.ts',
+            'qwen3-asr-worker': 'electron/main/qwen3-asr-worker.ts',
             'streaming-asr-worker': 'electron/main/streaming-asr-worker.ts',
           },
           vite: {
@@ -38,7 +39,7 @@ export default defineConfig(({ mode }) => {
                   'uiohook-napi',
                   'fluent-ffmpeg',
                   '@ffmpeg-installer/ffmpeg',
-                  'sherpa-onnx',
+                  'sherpa-onnx-node',
                 ],
               },
             },

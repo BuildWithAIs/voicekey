@@ -42,9 +42,8 @@ type WorkerCommand =
   | { id: number; command: 'finish'; sessionId: string }
 
 type OnlineStream = {
-  acceptWaveform(sampleRate: number, samples: Float32Array): void
+  acceptWaveform(waveform: { sampleRate: number; samples: Float32Array }): void
   inputFinished(): void
-  free(): void
 }
 
 type OnlineRecognizer = {
@@ -54,11 +53,10 @@ type OnlineRecognizer = {
   isEndpoint(stream: OnlineStream): boolean
   reset(stream: OnlineStream): void
   getResult(stream: OnlineStream): { text?: string }
-  free(): void
 }
 
 type SherpaModule = {
-  createOnlineRecognizer(config: unknown): OnlineRecognizer
+  OnlineRecognizer: new (config: unknown) => OnlineRecognizer
 }
 
 type ActiveSession = {
@@ -91,7 +89,7 @@ function createRecognizer(modelDir: string, terms: readonly string[] = []): Onli
   )
   const vocabularyPath = path.join(modelDir, 'hotwords.vocab')
   if (hotwords) fs.writeFileSync(vocabularyPath, vocabulary, 'utf8')
-  return sherpa.createOnlineRecognizer({
+  return new sherpa.OnlineRecognizer({
     featConfig: { sampleRate: data.audioConfig.sampleRate, featureDim: 80 },
     modelConfig: {
       transducer: {
@@ -118,13 +116,11 @@ function createRecognizer(modelDir: string, terms: readonly string[] = []): Onli
 }
 
 function releaseActiveSession(): void {
-  activeSession?.stream.free()
   activeSession = null
 }
 
 function releaseRecognizer(): void {
   releaseActiveSession()
-  cachedRecognizer?.free()
   cachedRecognizer = null
   cachedRecognizerModelDir = null
 }
@@ -211,7 +207,7 @@ function acceptAudio(message: Extract<WorkerCommand, { command: 'audio' }>): voi
     message.sampleRate,
   )
   session.lastSequence = message.sequence
-  session.stream.acceptWaveform(session.inputSampleRate, samples)
+  session.stream.acceptWaveform({ sampleRate: session.inputSampleRate, samples })
   decodeReadyFrames(session)
 }
 
@@ -228,7 +224,10 @@ function finishSession(sessionId: string): { text: string } {
       data.model.finalTailPaddingMs,
     )
     if (tailPaddingSamples > 0) {
-      session.stream.acceptWaveform(inputSampleRate, new Float32Array(tailPaddingSamples))
+      session.stream.acceptWaveform({
+        sampleRate: inputSampleRate,
+        samples: new Float32Array(tailPaddingSamples),
+      })
     }
     session.stream.inputFinished()
     decodeReadyFrames(session)
@@ -239,8 +238,7 @@ function finishSession(sessionId: string): { text: string } {
 }
 
 function verifyModel(modelDir: string): void {
-  const recognizer = createRecognizer(modelDir)
-  recognizer.free()
+  createRecognizer(modelDir)
 }
 
 function getErrorMessage(error: unknown): string {

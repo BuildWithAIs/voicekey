@@ -66,7 +66,10 @@ export default function SettingsPage() {
   const asrHealthReady =
     (config.asr.streamingEnabled ?? false)
       ? Boolean(models.streaming.status?.ready)
-      : Boolean(models.classic.status?.ready)
+      : config.asr.classicModel === 'qwen3-asr'
+        ? Boolean(models['qwen3-asr'].status?.ready)
+        : Boolean(models.classic.status?.ready)
+  const streamingTwoPassReady = Boolean(models['qwen3-asr'].status?.ready)
 
   return (
     <div className="mx-auto max-w-[1040px] px-8 py-7">
@@ -192,6 +195,7 @@ export default function SettingsPage() {
           saveStatus={saveStatus}
           config={config}
           asrHealthReady={asrHealthReady}
+          streamingTwoPassReady={streamingTwoPassReady}
           canTestRefine={canTestRefine}
           translateOutput={normalizedRefine.translateOutput}
         />

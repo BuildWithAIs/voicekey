@@ -7,6 +7,7 @@ import type {
 import { createASRRuntimeController } from './asr-runtime-controller'
 import { configManager } from './config-manager'
 import { t } from './i18n'
+import { cancelQwen3ASR, getQwen3ASRStatus, runQwen3ASRPcm } from './qwen3-asr-manager'
 
 type StreamingASRFinalResult = { text: string }
 type StreamingWorkerEvent =
@@ -31,6 +32,11 @@ type ActiveStreamingSession = {
   failure: Error | null
   errorReported: boolean
   callbacks: StreamingSessionCallbacks
+  capturePcmForSecondPass: boolean
+  capturedSampleRate: number | null
+  capturedChunks: Float32Array[]
+  capturedSampleCount: number
+  runningSecondPass: boolean
 }
 
 let activeSession: ActiveStreamingSession | null = null
@@ -96,6 +102,7 @@ const runtime = createASRRuntimeController({
 })
 
 export const getStreamingASRStatus = (): LocalASRStatus => runtime.getStatus()
+export const isStreamingTwoPassReady = (): boolean => getQwen3ASRStatus().ready
 
 export async function startStreamingASRSession(
   sessionId: string,
@@ -125,6 +132,11 @@ export async function startStreamingASRSession(
     failure: null,
     errorReported: false,
     callbacks,
+    capturePcmForSecondPass: isStreamingTwoPassReady(),
+    capturedSampleRate: null,
+    capturedChunks: [],
+    capturedSampleCount: 0,
+    runningSecondPass: false,
   }
   activeSession = session
 
@@ -202,6 +214,20 @@ export function pushStreamingAudioFrame(payload: StreamingAudioFramePayload): vo
   session.lastSequence = payload.sequence
 
   const { buffer } = payload
+  if (session.capturePcmForSecondPass) {
+    if (session.capturedSampleRate === null) {
+      session.capturedSampleRate = payload.sampleRate
+    }
+    if (session.capturedSampleRate === payload.sampleRate) {
+      const copy = new Float32Array(new Float32Array(buffer))
+      session.capturedChunks.push(copy)
+      session.capturedSampleCount += copy.length
+    } else {
+      session.capturePcmForSecondPass = false
+      session.capturedChunks = []
+      session.capturedSampleCount = 0
+    }
+  }
   session.frameQueue = session.frameQueue
     .then(() => session.ready)
     .then(() => {
@@ -243,23 +269,79 @@ export async function finishStreamingASRSession(
     if (session.failure) throw session.failure
 
     const result = await runtime.call<StreamingASRFinalResult>({ command: 'finish', sessionId })
-    session.callbacks.onPartial(result.text)
-    return result.text
+    let finalText = result.text
+    session.callbacks.onPartial(finalText)
+
+    const shouldRunSecondPass =
+      session.capturePcmForSecondPass &&
+      session.capturedSampleRate !== null &&
+      session.capturedSampleCount > 0 &&
+      isStreamingTwoPassReady()
+
+    if (shouldRunSecondPass && session.capturedSampleRate !== null) {
+      const merged = mergePcmChunks(session.capturedChunks, session.capturedSampleCount)
+      const sampleRate = session.capturedSampleRate
+      session.capturedChunks = []
+      session.capturedSampleCount = 0
+      session.runningSecondPass = true
+      try {
+        const secondPass = await runQwen3ASRPcm(sampleRate, merged)
+        if (activeSession !== session) {
+          throw new Error('Streaming ASR session was cancelled')
+        }
+        const refined = secondPass.stdout
+          .replace(/<\|[^|]+?\|>/gu, '')
+          .replace(/\r\n/g, '\n')
+          .trim()
+        if (refined.length > 0) {
+          finalText = refined
+          session.callbacks.onPartial(finalText)
+        }
+      } catch (error) {
+        if (activeSession !== session) throw error
+        console.warn(
+          '[ASR:Streaming] Two-pass Qwen3 refinement failed, keeping streaming draft:',
+          error instanceof Error ? error.message : 'unknown',
+        )
+      } finally {
+        session.runningSecondPass = false
+      }
+    }
+
+    return finalText
   } catch (error) {
     await runtime.terminate()
     throw error
   } finally {
+    session.capturedChunks = []
+    session.capturedSampleCount = 0
     if (activeSession === session) activeSession = null
     runtime.scheduleIdleTermination()
   }
+}
+
+function mergePcmChunks(chunks: readonly Float32Array[], totalSamples: number): Float32Array {
+  const merged = new Float32Array(totalSamples)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.length
+  }
+  return merged
 }
 
 export async function cancelStreamingASRSession(sessionId: string): Promise<void> {
   if (!activeSession || activeSession.id !== sessionId) return
   // Termination bypasses queued PCM and synchronous inference. Never queue a
   // cancel command behind the work the user is trying to stop.
+  const wasRunningSecondPass = activeSession.runningSecondPass
+  activeSession.capturedChunks = []
+  activeSession.capturedSampleCount = 0
   activeSession = null
-  await runtime.terminate()
+  await Promise.all([
+    runtime.terminate(),
+    wasRunningSecondPass ? cancelQwen3ASR() : Promise.resolve(),
+  ])
 }
 
 export async function releaseStreamingASR(): Promise<void> {

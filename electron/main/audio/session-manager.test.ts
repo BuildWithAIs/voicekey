@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RECORDING } from '../../shared/constants'
 
 const mocks = vi.hoisted(() => ({
-  config: { streamingEnabled: false, lowVolumeMode: false },
+  config: {
+    streamingEnabled: false,
+    classicModel: 'sensevoice' as 'sensevoice' | 'qwen3-asr',
+    lowVolumeMode: false,
+  },
   localReady: true,
+  qwen3Ready: true,
   streamingReady: true,
   management: false,
   send: vi.fn(),
@@ -12,8 +17,10 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
   settings: vi.fn(),
   cancelLocal: vi.fn(async () => {}),
+  cancelQwen3: vi.fn(async () => {}),
   cancelStreaming: vi.fn(async () => {}),
   releaseLocal: vi.fn(async () => {}),
+  releaseQwen3: vi.fn(async () => {}),
   releaseStreaming: vi.fn(async () => {}),
   start: vi.fn(async () => {}),
   abort: vi.fn(),
@@ -47,6 +54,11 @@ vi.mock('../local-asr-manager', () => ({
   releaseLocalASR: mocks.releaseLocal,
   getLocalASRStatus: () => ({ ready: mocks.localReady }),
 }))
+vi.mock('../qwen3-asr-manager', () => ({
+  cancelQwen3ASR: mocks.cancelQwen3,
+  releaseQwen3ASR: mocks.releaseQwen3,
+  getQwen3ASRStatus: () => ({ ready: mocks.qwen3Ready }),
+}))
 vi.mock('../streaming-asr-manager', () => ({
   cancelStreamingASRSession: mocks.cancelStreaming,
   releaseStreamingASR: mocks.releaseStreaming,
@@ -69,7 +81,8 @@ describe('recording ownership and cleanup', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     mocks.config.streamingEnabled = false
-    mocks.localReady = mocks.streamingReady = true
+    mocks.config.classicModel = 'sensevoice'
+    mocks.localReady = mocks.qwen3Ready = mocks.streamingReady = true
     mocks.final = true
     mocks.send.mockImplementation((channel, payload) => {
       if (channel === 'session:stop' && payload.cancel) recordingStopped(payload.sessionId)
@@ -126,6 +139,20 @@ describe('recording ownership and cleanup', () => {
     mocks.config.streamingEnabled = true
     await clearSession()
     expect(mocks.releaseLocal).toHaveBeenCalledOnce()
+    expect(mocks.releaseQwen3).not.toHaveBeenCalled()
+  })
+  it('checks and cancels Qwen3-ASR when high-accuracy classic mode is active', async () => {
+    mocks.config.classicModel = 'qwen3-asr'
+    mocks.qwen3Ready = false
+    await handleStartRecording()
+    expect(getCurrentSession()).toBeNull()
+    expect(mocks.settings).toHaveBeenCalledOnce()
+
+    mocks.qwen3Ready = true
+    await handleStartRecording()
+    expect(getCurrentSession()?.classicModel).toBe('qwen3-asr')
+    await handleCancelSession()
+    expect(mocks.cancelQwen3).toHaveBeenCalledOnce()
   })
   it('waits for worker teardown before admitting the next session', async () => {
     let done!: () => void

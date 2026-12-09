@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
 describe('ASR model storage path guard', () => {
   const storageDir = path.resolve('test-data', 'local-asr')
 
-  it.each(['sensevoice', 'x-asr-480ms'])(
+  it.each(['sensevoice', 'qwen3-asr', 'x-asr-480ms'])(
     'allows the managed %s install directory',
     (directoryName) => {
       const installDir = path.join(storageDir, directoryName)
@@ -48,6 +48,7 @@ describe('ASR model storage path guard', () => {
 describe('ASR model folder opening', () => {
   it.each([
     ['classic', 'sensevoice'],
+    ['qwen3-asr', 'qwen3-asr'],
     ['streaming', 'x-asr-480ms'],
   ] as const)('opens the %s model install directory', async (mode, directoryName) => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voicekey-asr-open-'))
@@ -74,6 +75,7 @@ describe('legacy streaming ASR cleanup', () => {
     try {
       for (const directoryName of [
         'sensevoice',
+        'qwen3-asr',
         'x-asr-480ms',
         'streaming-paraformer',
         'streaming-punctuation',
@@ -84,6 +86,7 @@ describe('legacy streaming ASR cleanup', () => {
       removeLegacyStreamingASRInstallDirs(storageDir)
 
       expect(fs.existsSync(path.join(storageDir, 'sensevoice'))).toBe(true)
+      expect(fs.existsSync(path.join(storageDir, 'qwen3-asr'))).toBe(true)
       expect(fs.existsSync(path.join(storageDir, 'x-asr-480ms'))).toBe(true)
       expect(fs.existsSync(path.join(storageDir, 'streaming-paraformer'))).toBe(false)
       expect(fs.existsSync(path.join(storageDir, 'streaming-punctuation'))).toBe(false)

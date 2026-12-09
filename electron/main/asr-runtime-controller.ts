@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Worker } from 'node:worker_threads'
+import { Worker, type TransferListItem } from 'node:worker_threads'
 import { RECORDING } from '../shared/constants'
 import type { LocalASRDownloadProgress, LocalASRStatus } from '../shared/types'
 import { downloadASRAsset, type ASRAsset } from './asr-download'
@@ -214,7 +214,7 @@ export function createASRRuntimeController(spec: ASRRuntimeSpec) {
       path.join(path.dirname(fileURLToPath(import.meta.url)), spec.workerFileName),
     )
     const spawned = new Worker(workerUrl, {
-      workerData: spec.createWorkerData(numThreads, nodeRequire.resolve('sherpa-onnx')),
+      workerData: spec.createWorkerData(numThreads, nodeRequire.resolve('sherpa-onnx-node')),
     })
     worker = spawned
     workerThreadCount = numThreads
@@ -263,6 +263,7 @@ export function createASRRuntimeController(spec: ASRRuntimeSpec) {
   const call = async <TResult>(
     command: Record<string, unknown>,
     timeoutMs: number = RECORDING.WORKER_TIMEOUT_MS,
+    transferList?: readonly TransferListItem[],
   ): Promise<TResult> => {
     if (terminating) await terminating
     const activeWorker = getWorker()
@@ -283,7 +284,7 @@ export function createASRRuntimeController(spec: ASRRuntimeSpec) {
       })
 
       try {
-        activeWorker.postMessage({ ...command, id })
+        activeWorker.postMessage({ ...command, id }, transferList)
       } catch (error) {
         pendingRequests.delete(id)
         clearTimeout(timer)

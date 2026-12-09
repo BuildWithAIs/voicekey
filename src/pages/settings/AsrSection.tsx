@@ -8,6 +8,7 @@ import {
   HardDrive,
   Mic,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,7 @@ import { MICROPHONE_INPUT } from '@electron/shared/constants'
 import { formatHostMemoryGiB } from '@electron/shared/host-capabilities'
 import type {
   AppConfig,
-  ASRMode,
+  ASRModelKey,
   HostCapabilities,
   LocalASRDownloadProgress,
   LocalASRStatus,
@@ -57,40 +58,53 @@ const EMPTY_ASR_STATE: AsrModeState = {
   deleting: false,
 }
 
+const ASR_MODEL_ORDER: readonly ASRModelKey[] = ['qwen3-asr', 'streaming', 'classic']
+
 const ASR_MODE_META: Record<
-  ASRMode,
-  { keyPrefix: 'localAsr' | 'streamingAsr'; modelTag: string; icon: ReactNode }
+  ASRModelKey,
+  { keyPrefix: 'qwen3Asr' | 'localAsr' | 'streamingAsr'; modelTag: string; icon: ReactNode }
 > = {
-  classic: {
-    keyPrefix: 'localAsr',
-    modelTag: 'SenseVoiceSmall int8 · 229 MiB',
-    icon: <HardDrive className="h-4 w-4" />,
+  'qwen3-asr': {
+    keyPrefix: 'qwen3Asr',
+    modelTag: 'Qwen3-ASR-0.6B int8 · 941 MiB',
+    icon: <Sparkles className="h-4 w-4" />,
   },
   streaming: {
     keyPrefix: 'streamingAsr',
     modelTag: 'X-ASR 480 ms · 586 MiB',
     icon: <Activity className="h-4 w-4" />,
   },
+  classic: {
+    keyPrefix: 'localAsr',
+    modelTag: 'SenseVoiceSmall int8 · 229 MiB',
+    icon: <HardDrive className="h-4 w-4" />,
+  },
 }
 
 export function useAsrModels() {
-  const [models, setModels] = useState<Record<ASRMode, AsrModeState>>({
+  const [models, setModels] = useState<Record<ASRModelKey, AsrModeState>>({
+    'qwen3-asr': EMPTY_ASR_STATE,
     classic: EMPTY_ASR_STATE,
     streaming: EMPTY_ASR_STATE,
   })
   const [hostCapabilities, setHostCapabilities] = useState<HostCapabilities | null>(null)
 
-  const patchMode = useCallback((mode: ASRMode, updater: (prev: AsrModeState) => AsrModeState) => {
-    setModels((prev) => ({ ...prev, [mode]: updater(prev[mode]) }))
-  }, [])
+  const patchMode = useCallback(
+    (mode: ASRModelKey, updater: (prev: AsrModeState) => AsrModeState) => {
+      setModels((prev) => ({ ...prev, [mode]: updater(prev[mode]) }))
+    },
+    [],
+  )
 
   useEffect(() => {
-    const refreshMode = async (mode: ASRMode) => {
+    const refreshMode = async (mode: ASRModelKey) => {
       try {
         const status =
-          mode === 'classic'
-            ? await window.electronAPI.getLocalASRStatus()
-            : await window.electronAPI.getStreamingASRStatus()
+          mode === 'qwen3-asr'
+            ? await window.electronAPI.getQwen3ASRStatus()
+            : mode === 'classic'
+              ? await window.electronAPI.getLocalASRStatus()
+              : await window.electronAPI.getStreamingASRStatus()
         patchMode(mode, (prev) => ({
           ...prev,
           status,
@@ -102,6 +116,7 @@ export function useAsrModels() {
       }
     }
 
+    void refreshMode('qwen3-asr')
     void refreshMode('classic')
     void refreshMode('streaming')
     void window.electronAPI
@@ -109,6 +124,14 @@ export function useAsrModels() {
       .then(setHostCapabilities)
       .catch((error) => console.error('Failed to load host capabilities:', error))
 
+    const unsubQwen3 = window.electronAPI.onQwen3ASRDownloadProgress((progress) => {
+      patchMode('qwen3-asr', (prev) => ({
+        ...prev,
+        progress,
+        downloading: true,
+        status: prev.status ? { ...prev.status, downloading: true, progress } : prev.status,
+      }))
+    })
     const unsubClassic = window.electronAPI.onLocalASRDownloadProgress((progress) => {
       patchMode('classic', (prev) => ({
         ...prev,
@@ -128,11 +151,13 @@ export function useAsrModels() {
 
     // Poll real statuses so the UI recovers if a download finishes outside progress events.
     const timer = setInterval(() => {
+      void refreshMode('qwen3-asr')
       void refreshMode('classic')
       void refreshMode('streaming')
     }, 2000)
 
     return () => {
+      unsubQwen3()
       unsubClassic()
       unsubStreaming()
       clearInterval(timer)
@@ -145,8 +170,8 @@ export function useAsrModels() {
 interface AsrSectionProps {
   asr: AppConfig['asr']
   isConfigLoading: boolean
-  models: Record<ASRMode, AsrModeState>
-  patchMode: (mode: ASRMode, updater: (prev: AsrModeState) => AsrModeState) => void
+  models: Record<ASRModelKey, AsrModeState>
+  patchMode: (mode: ASRModelKey, updater: (prev: AsrModeState) => AsrModeState) => void
   hostCapabilities: HostCapabilities | null
   setConfig: (updater: (prev: AppConfig) => AppConfig) => void
   commitOriginalConfig: (updater: (prev: AppConfig | null) => AppConfig | null) => void
@@ -167,7 +192,7 @@ export function AsrSection({
   const [loadingMicrophones, setLoadingMicrophones] = useState(false)
   const [microphoneError, setMicrophoneError] = useState<string | null>(null)
   const microphoneLoadRequestIdRef = useRef(0)
-  const cancelledDownloads = useRef(new Set<ASRMode>())
+  const cancelledDownloads = useRef(new Set<ASRModelKey>())
 
   useEffect(() => {
     setAsrTestStatus(null)
@@ -307,16 +332,16 @@ export function AsrSection({
     }))
   }
 
-  const handleDownload = async (mode: ASRMode) => {
+  const handleDownload = async (mode: ASRModelKey) => {
     const keyPrefix = ASR_MODE_META[mode].keyPrefix
     cancelledDownloads.current.delete(mode)
     if (
-      mode === 'streaming' &&
+      (mode === 'streaming' || mode === 'qwen3-asr') &&
       hostCapabilities?.available &&
       !hostCapabilities.meetsStreamingAsrRecommendation
     ) {
       const confirmed = window.confirm(
-        t('settings.streamingAsr.downloadConfirmWeak', {
+        t(`settings.${keyPrefix}.downloadConfirmWeak`, {
           cpu: hostCapabilities.logicalCpuCount,
           memory: formatHostMemoryGiB(hostCapabilities.memoryBytes),
         }),
@@ -328,9 +353,11 @@ export function AsrSection({
     setAsrTestStatus(null)
     try {
       const status =
-        mode === 'classic'
-          ? await window.electronAPI.downloadLocalASR()
-          : await window.electronAPI.downloadStreamingASR()
+        mode === 'qwen3-asr'
+          ? await window.electronAPI.downloadQwen3ASR()
+          : mode === 'classic'
+            ? await window.electronAPI.downloadLocalASR()
+            : await window.electronAPI.downloadStreamingASR()
       patchMode(mode, (prev) => ({ ...prev, status, progress: status.progress ?? null }))
       if (status.ready) {
         setAsrTestStatus({ type: 'success', message: t(`settings.${keyPrefix}.downloadComplete`) })
@@ -350,7 +377,7 @@ export function AsrSection({
     }
   }
 
-  const handleCancel = async (mode: ASRMode) => {
+  const handleCancel = async (mode: ASRModelKey) => {
     cancelledDownloads.current.add(mode)
     try {
       await window.electronAPI.cancelASRDownload(mode)
@@ -359,21 +386,65 @@ export function AsrSection({
     }
   }
 
-  const handleDelete = async (mode: ASRMode) => {
+  const handleDelete = async (mode: ASRModelKey) => {
     const keyPrefix = ASR_MODE_META[mode].keyPrefix
     if (!window.confirm(t(`settings.${keyPrefix}.deleteConfirm`))) return
     patchMode(mode, (prev) => ({ ...prev, deleting: true }))
     setAsrTestStatus(null)
     try {
       const status =
-        mode === 'classic'
-          ? await window.electronAPI.deleteLocalASR()
-          : await window.electronAPI.deleteStreamingASR()
+        mode === 'qwen3-asr'
+          ? await window.electronAPI.deleteQwen3ASR()
+          : mode === 'classic'
+            ? await window.electronAPI.deleteLocalASR()
+            : await window.electronAPI.deleteStreamingASR()
       patchMode(mode, (prev) => ({ ...prev, status, progress: null }))
       if (mode === 'streaming') {
         setConfig((prev) => ({ ...prev, asr: { ...prev.asr, streamingEnabled: false } }))
         commitOriginalConfig((prev) =>
           prev ? { ...prev, asr: { ...prev.asr, streamingEnabled: false } } : prev,
+        )
+      } else if (mode === 'qwen3-asr' && models.classic.status?.ready) {
+        setConfig((prev) => ({
+          ...prev,
+          asr: {
+            ...prev.asr,
+            classicModel:
+              prev.asr.classicModel === 'qwen3-asr' ? 'sensevoice' : prev.asr.classicModel,
+          },
+        }))
+        commitOriginalConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                asr: {
+                  ...prev.asr,
+                  classicModel:
+                    prev.asr.classicModel === 'qwen3-asr' ? 'sensevoice' : prev.asr.classicModel,
+                },
+              }
+            : prev,
+        )
+      } else if (mode === 'classic' && models['qwen3-asr'].status?.ready) {
+        setConfig((prev) => ({
+          ...prev,
+          asr: {
+            ...prev.asr,
+            classicModel:
+              prev.asr.classicModel !== 'qwen3-asr' ? 'qwen3-asr' : prev.asr.classicModel,
+          },
+        }))
+        commitOriginalConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                asr: {
+                  ...prev.asr,
+                  classicModel:
+                    prev.asr.classicModel !== 'qwen3-asr' ? 'qwen3-asr' : prev.asr.classicModel,
+                },
+              }
+            : prev,
         )
       }
       setAsrTestStatus({ type: 'success', message: t(`settings.${keyPrefix}.deleteComplete`) })
@@ -388,7 +459,7 @@ export function AsrSection({
     }
   }
 
-  const handleOpenDirectory = async (mode: ASRMode) => {
+  const handleOpenDirectory = async (mode: ASRModelKey) => {
     setAsrTestStatus(null)
     try {
       await window.electronAPI.openASRModelDirectory(mode)
@@ -401,9 +472,14 @@ export function AsrSection({
     }
   }
 
-  const handleSelectMode = (mode: ASRMode) => {
-    const streamingEnabled = mode === 'streaming'
-    if ((asr.streamingEnabled ?? false) === streamingEnabled) return
+  const handleSelectMode = (mode: ASRModelKey) => {
+    const activeKey: ASRModelKey =
+      (asr.streamingEnabled ?? false)
+        ? 'streaming'
+        : asr.classicModel === 'qwen3-asr'
+          ? 'qwen3-asr'
+          : 'classic'
+    if (activeKey === mode) return
     if (!models[mode].status?.ready) {
       setAsrTestStatus({
         type: 'error',
@@ -412,7 +488,19 @@ export function AsrSection({
       return
     }
     setAsrTestStatus(null)
-    setConfig((prev) => ({ ...prev, asr: { ...prev.asr, streamingEnabled } }))
+    if (mode === 'streaming') {
+      setConfig((prev) => ({ ...prev, asr: { ...prev.asr, streamingEnabled: true } }))
+    } else if (mode === 'qwen3-asr') {
+      setConfig((prev) => ({
+        ...prev,
+        asr: { ...prev.asr, streamingEnabled: false, classicModel: 'qwen3-asr' },
+      }))
+    } else {
+      setConfig((prev) => ({
+        ...prev,
+        asr: { ...prev.asr, streamingEnabled: false, classicModel: 'sensevoice' },
+      }))
+    }
   }
 
   const selectedMicId = asr.microphoneDeviceId?.trim() ?? ''
@@ -420,14 +508,20 @@ export function AsrSection({
     selectedMicId && !microphoneDevices.some((d) => d.deviceId === selectedMicId),
   )
   const streamingEnabled = asr.streamingEnabled ?? false
+  const activeModelKey: ASRModelKey = streamingEnabled
+    ? 'streaming'
+    : asr.classicModel === 'qwen3-asr'
+      ? 'qwen3-asr'
+      : 'classic'
+  const qwen3Ready = Boolean(models['qwen3-asr'].status?.ready)
   const anyBusy =
+    models['qwen3-asr'].downloading ||
     models.classic.downloading ||
     models.streaming.downloading ||
+    models['qwen3-asr'].deleting ||
     models.classic.deleting ||
     models.streaming.deleting
-  const asrHealthReady = streamingEnabled
-    ? Boolean(models.streaming.status?.ready)
-    : Boolean(models.classic.status?.ready)
+  const asrHealthReady = Boolean(models[activeModelKey].status?.ready)
 
   return (
     <SectionCard
@@ -501,20 +595,21 @@ export function AsrSection({
       <MicrophoneTest deviceId={asr.microphoneDeviceId} />
 
       <div className="mt-4 space-y-3">
-        {(['classic', 'streaming'] as const).map((mode) => (
+        {ASR_MODEL_ORDER.map((mode) => (
           <ModelCard
             key={mode}
             mode={mode}
             state={models[mode]}
             anyBusy={anyBusy}
-            selected={
-              (mode === 'streaming') === streamingEnabled && Boolean(models[mode].status?.ready)
-            }
+            selected={activeModelKey === mode && Boolean(models[mode].status?.ready)}
+            qwen3Ready={qwen3Ready}
             onDownload={() => void handleDownload(mode)}
             onDelete={() => void handleDelete(mode)}
             onCancel={() => void handleCancel(mode)}
             onOpenDirectory={() => void handleOpenDirectory(mode)}
             onSelect={() => handleSelectMode(mode)}
+            onSwitchToQwen3={() => handleSelectMode('qwen3-asr')}
+            onDownloadQwen3={() => void handleDownload('qwen3-asr')}
           />
         ))}
       </div>
@@ -548,21 +643,27 @@ function ModelCard({
   state,
   anyBusy,
   selected,
+  qwen3Ready,
   onDownload,
   onDelete,
   onCancel,
   onOpenDirectory,
   onSelect,
+  onSwitchToQwen3,
+  onDownloadQwen3,
 }: {
-  mode: ASRMode
+  mode: ASRModelKey
   state: AsrModeState
   anyBusy: boolean
   selected: boolean
+  qwen3Ready: boolean
   onDownload: () => void
   onDelete: () => void
   onCancel: () => void
   onOpenDirectory: () => void
   onSelect: () => void
+  onSwitchToQwen3: () => void
+  onDownloadQwen3: () => void
 }) {
   const { t } = useTranslation()
   const { keyPrefix, modelTag, icon } = ASR_MODE_META[mode]
@@ -580,6 +681,11 @@ function ModelCard({
   )
   const openLabel = t('settings.modelStorage.open')
   const enableLabel = t('settings.modelStorage.enable')
+  const helpText =
+    mode === 'streaming' && qwen3Ready
+      ? t('settings.streamingAsr.helpTwoPass')
+      : t(`settings.${keyPrefix}.help`)
+  const showLegacyNotice = mode === 'classic' && (hasFiles || selected)
 
   return (
     <div className={cn('rounded-lg border bg-secondary/30 p-4', selected && 'border-primary/40')}>
@@ -590,6 +696,21 @@ function ModelCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[13px] font-semibold text-foreground">{title}</span>
+            {mode === 'qwen3-asr' ? (
+              <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                {t('settings.qwen3Asr.badge')}
+              </span>
+            ) : null}
+            {mode === 'streaming' && qwen3Ready ? (
+              <span className="inline-flex items-center rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-500">
+                {t('settings.streamingAsr.twoPassBadge')}
+              </span>
+            ) : null}
+            {mode === 'classic' ? (
+              <span className="inline-flex items-center rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[11px] font-medium text-yellow-700 dark:text-yellow-500">
+                {t('settings.localAsr.legacyBadge')}
+              </span>
+            ) : null}
             {ready ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-500">
                 <CheckCircle2 className="h-3 w-3" />
@@ -598,7 +719,7 @@ function ModelCard({
             ) : null}
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            {`${t(`settings.${keyPrefix}.help`)} · ${modelTag}`}
+            {`${helpText} · ${modelTag}`}
           </p>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -640,6 +761,40 @@ function ModelCard({
               disabled={!supported || anyBusy}
               className="no-drag h-8 shrink-0 cursor-pointer text-xs"
             >
+              {showLegacyNotice ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <div className="flex min-w-0 flex-1 items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-600 dark:text-yellow-500" />
+                    <span>{t('settings.localAsr.deprecationNotice')}</span>
+                  </div>
+                  {qwen3Ready ? (
+                    selected ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onSwitchToQwen3}
+                        disabled={anyBusy}
+                        className="no-drag h-7 shrink-0 cursor-pointer text-xs"
+                      >
+                        {t('settings.localAsr.switchToQwen3')}
+                      </Button>
+                    ) : null
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={onDownloadQwen3}
+                      disabled={anyBusy}
+                      className="no-drag h-7 shrink-0 cursor-pointer text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {t('settings.localAsr.downloadQwen3')}
+                    </Button>
+                  )}
+                </div>
+              ) : null}
               {state.downloading ? (
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
               ) : (
@@ -662,6 +817,40 @@ function ModelCard({
           </label>
         </div>
       </div>
+      {showLegacyNotice ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-600 dark:text-yellow-500" />
+            <span>{t('settings.localAsr.deprecationNotice')}</span>
+          </div>
+          {qwen3Ready ? (
+            selected ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onSwitchToQwen3}
+                disabled={anyBusy}
+                className="no-drag h-7 shrink-0 cursor-pointer text-xs"
+              >
+                {t('settings.localAsr.switchToQwen3')}
+              </Button>
+            ) : null
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onDownloadQwen3}
+              disabled={anyBusy}
+              className="no-drag h-7 shrink-0 cursor-pointer text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t('settings.localAsr.downloadQwen3')}
+            </Button>
+          )}
+        </div>
+      ) : null}
       {state.downloading ? (
         <div className="mt-3 pl-12">
           <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">

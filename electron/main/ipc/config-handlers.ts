@@ -6,7 +6,7 @@ import {
   IPC_CHANNELS,
   type AppPreferences,
   type ASRConfig,
-  type ASRMode,
+  type ASRModelKey,
   type ConfigSecretRequest,
   type HostCapabilities,
   type HotkeyConfig,
@@ -29,6 +29,13 @@ import {
   getLocalASRStatus,
   releaseLocalASR,
 } from '../local-asr-manager'
+import {
+  cancelQwen3ASRDownload,
+  deleteQwen3ASRAssets,
+  downloadQwen3ASRAssets,
+  getQwen3ASRStatus,
+  releaseQwen3ASR,
+} from '../qwen3-asr-manager'
 import type { TextRefiner } from '../refine'
 import { authorizeTokenDanceApiKey } from '../refine/tokendance-oauth'
 import {
@@ -48,7 +55,7 @@ export type ConfigHandlersDeps = {
   getRefineService: () => TextRefiner | null
 }
 
-let pendingDownload: { mode: ASRMode; cancelled: boolean } | null = null
+let pendingDownload: { mode: ASRModelKey; cancelled: boolean } | null = null
 let deps: ConfigHandlersDeps
 
 const UNAVAILABLE_HOST_CAPABILITIES: HostCapabilities = {
@@ -91,7 +98,7 @@ function assertNoActiveSessionForModelManagement(): void {
 
 function handleModelDownload(
   event: IpcMainInvokeEvent,
-  mode: ASRMode,
+  mode: ASRModelKey,
   releaseOther: () => Promise<void>,
   download: (onProgress: (progress: LocalASRDownloadProgress) => void) => Promise<LocalASRStatus>,
   progressChannel: string,
@@ -166,10 +173,14 @@ export function registerConfigHandlers(): void {
       }
 
       if (isRecord(config.asr)) {
-        const wasStreaming = configManager.getASRConfig().streamingEnabled ?? false
+        const previousAsr = configManager.getASRConfig()
+        const wasStreaming = previousAsr.streamingEnabled ?? false
+        const previousClassicModel = previousAsr.classicModel ?? 'sensevoice'
         configManager.setASRConfig(config.asr)
-        const isStreaming = configManager.getASRConfig().streamingEnabled ?? false
-        if (wasStreaming !== isStreaming) {
+        const nextAsr = configManager.getASRConfig()
+        const isStreaming = nextAsr.streamingEnabled ?? false
+        const nextClassicModel = nextAsr.classicModel ?? 'sensevoice'
+        if (wasStreaming !== isStreaming || previousClassicModel !== nextClassicModel) {
           if (isSessionBusy() || isManagingASRModels()) {
             console.warn(
               '[ASR] Recognition mode changed during an active session; current worker will follow its normal idle lifecycle',
@@ -184,8 +195,10 @@ export function registerConfigHandlers(): void {
                 )
               })
             }
+          } else if (nextClassicModel === 'qwen3-asr') {
+            await Promise.all([releaseLocalASR(), releaseStreamingASR()])
           } else {
-            await releaseStreamingASR()
+            await Promise.all([releaseQwen3ASR(), releaseStreamingASR()])
           }
         }
       }
@@ -243,12 +256,14 @@ export function registerConfigHandlers(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.LOCAL_ASR_STATUS, () => getLocalASRStatus())
+  ipcMain.handle(IPC_CHANNELS.QWEN3_ASR_STATUS, () => getQwen3ASRStatus())
   ipcMain.handle(IPC_CHANNELS.STREAMING_ASR_STATUS, () => getStreamingASRStatus())
 
   ipcMain.handle(IPC_CHANNELS.ASR_DOWNLOAD_CANCEL, async (event, mode: unknown) => {
     assertSettingsWindowSender(event, 'Model download cancellation')
     if (pendingDownload && pendingDownload.mode === mode) pendingDownload.cancelled = true
     if (mode === 'classic') await cancelLocalASRDownload()
+    else if (mode === 'qwen3-asr') await cancelQwen3ASRDownload()
     else if (mode === 'streaming') await cancelStreamingASRDownload()
     else throw new Error('Invalid ASR mode')
   })
@@ -257,9 +272,23 @@ export function registerConfigHandlers(): void {
     handleModelDownload(
       event,
       'classic',
-      releaseStreamingASR,
+      async () => {
+        await Promise.all([releaseQwen3ASR(), releaseStreamingASR()])
+      },
       downloadLocalASRAssets,
       IPC_CHANNELS.LOCAL_ASR_DOWNLOAD_PROGRESS,
+    ),
+  )
+
+  ipcMain.handle(IPC_CHANNELS.QWEN3_ASR_DOWNLOAD, (event) =>
+    handleModelDownload(
+      event,
+      'qwen3-asr',
+      async () => {
+        await Promise.all([releaseLocalASR(), releaseStreamingASR()])
+      },
+      downloadQwen3ASRAssets,
+      IPC_CHANNELS.QWEN3_ASR_DOWNLOAD_PROGRESS,
     ),
   )
 
@@ -267,7 +296,9 @@ export function registerConfigHandlers(): void {
     handleModelDownload(
       event,
       'streaming',
-      releaseLocalASR,
+      async () => {
+        await Promise.all([releaseLocalASR(), releaseQwen3ASR()])
+      },
       downloadStreamingASRAssets,
       IPC_CHANNELS.STREAMING_ASR_DOWNLOAD_PROGRESS,
     ),
@@ -276,7 +307,25 @@ export function registerConfigHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.LOCAL_ASR_DELETE, (event) => {
     assertSettingsWindowSender(event, 'Local ASR model deletion')
     assertNoActiveSessionForModelManagement()
-    return manageASRModels(() => deleteLocalASRAssets())
+    return manageASRModels(async () => {
+      const status = await deleteLocalASRAssets()
+      if (configManager.getASRConfig().classicModel !== 'qwen3-asr' && getQwen3ASRStatus().ready) {
+        configManager.setASRConfig({ classicModel: 'qwen3-asr' })
+      }
+      return status
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.QWEN3_ASR_DELETE, (event) => {
+    assertSettingsWindowSender(event, 'Qwen3 ASR model deletion')
+    assertNoActiveSessionForModelManagement()
+    return manageASRModels(async () => {
+      const status = await deleteQwen3ASRAssets()
+      if (configManager.getASRConfig().classicModel === 'qwen3-asr' && getLocalASRStatus().ready) {
+        configManager.setASRConfig({ classicModel: 'sensevoice' })
+      }
+      return status
+    })
   })
 
   ipcMain.handle(IPC_CHANNELS.STREAMING_ASR_DELETE, (event) => {
@@ -293,7 +342,7 @@ export function registerConfigHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.ASR_MODEL_DIRECTORY_OPEN, async (event, mode: unknown) => {
     assertSettingsWindowSender(event, 'ASR model directory access')
-    if (mode !== 'classic' && mode !== 'streaming') {
+    if (mode !== 'classic' && mode !== 'qwen3-asr' && mode !== 'streaming') {
       throw new Error('Invalid ASR model directory type')
     }
     await openASRModelInstallDir(mode)

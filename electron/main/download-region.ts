@@ -4,7 +4,7 @@ const COUNTRY_LOOKUP_URL = 'https://1.1.1.1/cdn-cgi/trace'
 const COUNTRY_LOOKUP_TIMEOUT_MS = 4_000
 const MAX_TRACE_RESPONSE_BYTES = 4_096
 
-const CHINA_SOURCE_HOSTS = new Set(['modelscope.ai', 'www.modelscope.ai'])
+const CHINA_SOURCE_HOSTS = new Set(['modelscope.ai', 'www.modelscope.ai', 'hf-mirror.com'])
 const GLOBAL_SOURCE_HOSTS = new Set(['huggingface.co', 'www.huggingface.co'])
 
 type TraceLoader = () => Promise<string>

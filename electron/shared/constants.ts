@@ -53,6 +53,77 @@ export const LOCAL_ASR = {
   HEALTH_CHECK_VERSION: 1,
 } as const
 
+export const QWEN3_ASR = {
+  MODEL_NAME: 'Qwen3-ASR-0.6B int8',
+  MODEL_VERSION: 'qwen3-asr-0.6B-int8-2026-03-25',
+  MODEL_FILES: [
+    {
+      name: 'conv_frontend.onnx',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/conv_frontend.onnx',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/conv_frontend.onnx',
+      ],
+      sizeBytes: 44_148_281,
+      sha256: 'd22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e',
+    },
+    {
+      name: 'encoder.int8.onnx',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/encoder.int8.onnx',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/encoder.int8.onnx',
+      ],
+      sizeBytes: 182_491_662,
+      sha256: '60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9',
+    },
+    {
+      name: 'decoder.int8.onnx',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/decoder.int8.onnx',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/decoder.int8.onnx',
+      ],
+      sizeBytes: 755_914_231,
+      sha256: '4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771',
+    },
+    {
+      name: 'tokenizer/merges.txt',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/merges.txt',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/merges.txt',
+      ],
+      sizeBytes: 1_671_853,
+      sha256: '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5',
+    },
+    {
+      name: 'tokenizer/tokenizer_config.json',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/tokenizer_config.json',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/tokenizer_config.json',
+      ],
+      sizeBytes: 12_487,
+      sha256: '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c',
+    },
+    {
+      name: 'tokenizer/vocab.json',
+      urls: [
+        'https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/vocab.json',
+        'https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/vocab.json',
+      ],
+      sizeBytes: 2_776_833,
+      sha256: 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910',
+    },
+  ],
+  CONV_FRONTEND_FILE: 'conv_frontend.onnx',
+  ENCODER_FILE: 'encoder.int8.onnx',
+  DECODER_FILE: 'decoder.int8.onnx',
+  TOKENIZER_DIR: 'tokenizer',
+  MAX_TOTAL_LEN: 1024,
+  MAX_NEW_TOKENS: 512,
+  SEGMENT_MAX_SECONDS: 25,
+  SEGMENT_MIN_SECONDS: 18,
+  DOWNLOAD_SIZE_BYTES: 987_015_347,
+  HEALTH_CHECK_VERSION: 1,
+} as const
+
 export const STREAMING_ASR = {
   MODEL_NAME: 'X-ASR-zh-en 480 ms',
   MODEL_VERSION: 'x-asr-zh-en-480ms-fp32-689ff18c',

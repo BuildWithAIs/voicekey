@@ -8,16 +8,20 @@ export interface VoiceSession {
   error?: string
   duration?: number
   asrMode?: ASRMode
+  classicModel?: ClassicASRModel
   lowVolumeMode?: boolean
 }
 
 export type ASRMode = 'classic' | 'streaming'
+export type ClassicASRModel = 'sensevoice' | 'qwen3-asr'
+export type ASRModelKey = 'qwen3-asr' | 'classic' | 'streaming'
 
 export interface ASRConfig {
   lowVolumeMode?: boolean
   microphoneDeviceId?: string
   microphoneDeviceLabel?: string
   streamingEnabled?: boolean
+  classicModel?: ClassicASRModel
 }
 
 export type LocalASRDownloadPhase = 'model' | 'verify' | 'initialize'
@@ -281,6 +285,10 @@ export const IPC_CHANNELS = {
   LOCAL_ASR_DOWNLOAD: 'local-asr:download',
   LOCAL_ASR_DELETE: 'local-asr:delete',
   LOCAL_ASR_DOWNLOAD_PROGRESS: 'local-asr:download-progress',
+  QWEN3_ASR_STATUS: 'qwen3-asr:status',
+  QWEN3_ASR_DOWNLOAD: 'qwen3-asr:download',
+  QWEN3_ASR_DELETE: 'qwen3-asr:delete',
+  QWEN3_ASR_DOWNLOAD_PROGRESS: 'qwen3-asr:download-progress',
   STREAMING_ASR_STATUS: 'streaming-asr:status',
   STREAMING_ASR_DOWNLOAD: 'streaming-asr:download',
   STREAMING_ASR_DELETE: 'streaming-asr:delete',

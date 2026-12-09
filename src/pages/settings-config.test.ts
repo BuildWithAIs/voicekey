@@ -65,10 +65,19 @@ describe('existing ASR mode selection', () => {
     expect(normalizeRendererConfig(saved).asr.streamingEnabled).toBe(selected)
   })
 
-  it('defaults older configs without a mode selection to standard recognition', () => {
+  it('defaults older configs without a mode selection to legacy standard recognition', () => {
     const saved = createConfig('')
+    const normalized = normalizeRendererConfig(saved)
 
-    expect(normalizeRendererConfig(saved).asr.streamingEnabled).toBe(false)
+    expect(normalized.asr.streamingEnabled).toBe(false)
+    expect(normalized.asr.classicModel).toBe('sensevoice')
+  })
+
+  it('preserves high-accuracy classicModel selection from saved config', () => {
+    const saved = createConfig('')
+    saved.asr.classicModel = 'qwen3-asr'
+
+    expect(normalizeRendererConfig(saved).asr.classicModel).toBe('qwen3-asr')
   })
 })
 

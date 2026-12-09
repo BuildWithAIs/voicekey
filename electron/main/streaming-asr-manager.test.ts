@@ -11,9 +11,21 @@ type TestWorker = EventEmitter & {
   postMessage: ReturnType<typeof vi.fn>
   terminate: ReturnType<typeof vi.fn>
 }
-const mocks = vi.hoisted(() => ({ workers: [] as TestWorker[], reply: true, directory: '' }))
+const mocks = vi.hoisted(() => ({
+  workers: [] as TestWorker[],
+  reply: true,
+  directory: '',
+  qwen3Ready: false,
+  runQwen3ASRPcm: vi.fn(async () => ({ stdout: 'Refined by Qwen3.', stderr: '' })),
+  cancelQwen3ASR: vi.fn(async () => {}),
+}))
 vi.mock('electron', () => ({ app: { isPackaged: true } }))
 vi.mock('./config-manager', () => ({ configManager: { getUserDictionary: () => [] } }))
+vi.mock('./qwen3-asr-manager', () => ({
+  getQwen3ASRStatus: () => ({ ready: mocks.qwen3Ready }),
+  runQwen3ASRPcm: mocks.runQwen3ASRPcm,
+  cancelQwen3ASR: mocks.cancelQwen3ASR,
+}))
 vi.mock('./asr-model-storage', () => ({
   getASRModelStorageDir: () => mocks.directory,
   removeManagedASRInstallDir: vi.fn(),
@@ -63,6 +75,10 @@ describe('streaming consumption budgets', () => {
     })
     syncBuiltinESMExports()
     mocks.reply = true
+    mocks.qwen3Ready = false
+    mocks.runQwen3ASRPcm.mockReset()
+    mocks.runQwen3ASRPcm.mockResolvedValue({ stdout: 'Refined by Qwen3.', stderr: '' })
+    mocks.cancelQwen3ASR.mockClear()
     mocks.workers.length = 0
     mocks.directory = fs.mkdtempSync(path.join(os.tmpdir(), 'voicekey-stream-test-'))
     const modelDir = path.join(
@@ -158,5 +174,36 @@ describe('streaming consumption budgets', () => {
     await vi.advanceTimersByTimeAsync(RECORDING.WORKER_TIMEOUT_MS)
     await rejection
     expect(mocks.workers[0].terminate).toHaveBeenCalledOnce()
+  })
+  it('runs a Qwen3 second pass on captured PCM when Qwen3-ASR is ready', async () => {
+    mocks.qwen3Ready = true
+    const onPartial = vi.fn()
+    await startStreamingASRSession('session-test', { onPartial, onError: vi.fn() })
+    pushStreamingAudioFrame(frame(0))
+    pushStreamingAudioFrame(frame(1))
+
+    const finalText = await finishStreamingASRSession('session-test', 2)
+
+    expect(mocks.runQwen3ASRPcm).toHaveBeenCalledOnce()
+    const [sampleRate, samples] = mocks.runQwen3ASRPcm.mock.calls[0] as unknown as [
+      number,
+      Float32Array,
+    ]
+    expect(sampleRate).toBe(16_000)
+    expect(samples).toBeInstanceOf(Float32Array)
+    expect(samples.length).toBe(3200)
+    expect(finalText).toBe('Refined by Qwen3.')
+    expect(onPartial).toHaveBeenLastCalledWith('Refined by Qwen3.')
+  })
+  it('falls back to the streaming draft if Qwen3 second-pass refinement fails', async () => {
+    mocks.qwen3Ready = true
+    mocks.runQwen3ASRPcm.mockRejectedValueOnce(new Error('qwen3 failed'))
+    const onPartial = vi.fn()
+    await startStreamingASRSession('session-test', { onPartial, onError: vi.fn() })
+    pushStreamingAudioFrame(frame(0))
+
+    const finalText = await finishStreamingASRSession('session-test', 1)
+
+    expect(finalText).toBe('Hello.')
   })
 })

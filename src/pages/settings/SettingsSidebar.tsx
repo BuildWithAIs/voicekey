@@ -11,6 +11,7 @@ interface SettingsSidebarProps {
   saveStatus: SaveStatus
   config: AppConfig
   asrHealthReady: boolean
+  streamingTwoPassReady: boolean
   canTestRefine: boolean
   translateOutput: boolean
 }
@@ -19,6 +20,7 @@ export function SettingsSidebar({
   saveStatus,
   config,
   asrHealthReady,
+  streamingTwoPassReady,
   canTestRefine,
   translateOutput,
 }: SettingsSidebarProps) {
@@ -58,14 +60,21 @@ export function SettingsSidebar({
   }
 
   const streamingEnabled = config.asr.streamingEnabled ?? false
+  const qwen3Selected = !streamingEnabled && config.asr.classicModel === 'qwen3-asr'
   const asrHealthStatus = t(
     asrHealthReady
       ? streamingEnabled
-        ? 'settings.health.asrStreamingReady'
-        : 'settings.health.asrLocalReady'
+        ? streamingTwoPassReady
+          ? 'settings.health.asrStreamingTwoPassReady'
+          : 'settings.health.asrStreamingReady'
+        : qwen3Selected
+          ? 'settings.health.asrQwen3Ready'
+          : 'settings.health.asrLocalReady'
       : streamingEnabled
         ? 'settings.health.asrStreamingMissing'
-        : 'settings.health.asrLocalMissing',
+        : qwen3Selected
+          ? 'settings.health.asrQwen3Missing'
+          : 'settings.health.asrLocalMissing',
   )
 
   const translationActive = config.translation.enabled || translateOutput

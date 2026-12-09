@@ -4,6 +4,7 @@ import {
   buildTranslationSystemPrompt,
   RECORDING,
   LOCAL_ASR,
+  QWEN3_ASR,
   STREAMING_ASR,
   TARGET_LANGUAGES,
 } from './constants'
@@ -41,6 +42,21 @@ describe('streaming ASR assets', () => {
     expect(STREAMING_ASR.MIN_MEMORY_BYTES).toBe(16 * 1024 * 1024 * 1024)
     expect(STREAMING_ASR.MEMORY_CLASS_BYTES).toBe(15 * 1024 * 1024 * 1024)
     expect(STREAMING_ASR.MEMORY_CLASS_BYTES).toBeLessThan(STREAMING_ASR.MIN_MEMORY_BYTES)
+  })
+})
+
+describe('Qwen3 ASR assets', () => {
+  it('keeps the declared total equal to the six verified Qwen3-ASR-0.6B model files', () => {
+    const assetTotal = QWEN3_ASR.MODEL_FILES.reduce((total, file) => {
+      expect(file.sha256).toMatch(/^[a-f0-9]{64}$/u)
+      expect(file.urls).toHaveLength(2)
+      expect(new URL(file.urls[0]).host).toBe('hf-mirror.com')
+      expect(new URL(file.urls[1]).host).toBe('huggingface.co')
+      return total + file.sizeBytes
+    }, 0)
+
+    expect(QWEN3_ASR.MODEL_FILES).toHaveLength(6)
+    expect(assetTotal).toBe(QWEN3_ASR.DOWNLOAD_SIZE_BYTES)
   })
 })
 

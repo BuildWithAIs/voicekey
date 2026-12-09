@@ -25,14 +25,14 @@ afterEach(() => {
 })
 describe('ASR resource budgets', () => {
   it('reduces threads and idle residency on battery', () => {
-    expect(getASRThreadCount()).toBe(2)
+    expect(getASRThreadCount()).toBe(4)
     expect(getASRIdleTimeout()).toBe(300_000)
     power.battery = true
     expect(getASRThreadCount()).toBe(1)
     expect(getASRIdleTimeout()).toBe(60_000)
   })
   it('terminates memory monitoring after the first over-budget sample', async () => {
-    vi.spyOn(process.memoryUsage, 'rss').mockReturnValue(3 * 1024 ** 3)
+    vi.spyOn(process.memoryUsage, 'rss').mockReturnValue(5 * 1024 ** 3)
     const limit = vi.fn()
     const stop = watchASRMemory(limit)
     await vi.advanceTimersByTimeAsync(1000)

@@ -174,6 +174,7 @@ export function normalizeRendererConfig(loadedConfig: AppConfig): AppConfig {
       microphoneDeviceId: loadedConfig.asr?.microphoneDeviceId ?? '',
       microphoneDeviceLabel: loadedConfig.asr?.microphoneDeviceLabel ?? '',
       streamingEnabled: loadedConfig.asr?.streamingEnabled ?? false,
+      classicModel: loadedConfig.asr?.classicModel === 'qwen3-asr' ? 'qwen3-asr' : 'sensevoice',
     },
     llmRefine: normalizeLLMRefineConfig(loadedConfig.llmRefine),
     translation: {

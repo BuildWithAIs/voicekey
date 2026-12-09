@@ -32,10 +32,19 @@ describe('download region detection', () => {
 })
 
 describe('regional model source ordering', () => {
-  it('prefers ModelScope for a mainland China public IP', () => {
+  it('prefers ModelScope and hf-mirror for a mainland China public IP', () => {
     expect(orderDownloadSourcesForCountry([GLOBAL_SOURCE, CHINA_SOURCE], 'CN')).toEqual([
       CHINA_SOURCE,
       GLOBAL_SOURCE,
+    ])
+    const hfMirror = 'https://hf-mirror.com/example/model.bin'
+    expect(orderDownloadSourcesForCountry([GLOBAL_SOURCE, hfMirror], 'CN')).toEqual([
+      hfMirror,
+      GLOBAL_SOURCE,
+    ])
+    expect(orderDownloadSourcesForCountry([hfMirror, GLOBAL_SOURCE], 'US')).toEqual([
+      GLOBAL_SOURCE,
+      hfMirror,
     ])
   })
 
