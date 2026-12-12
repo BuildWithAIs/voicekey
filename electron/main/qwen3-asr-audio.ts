@@ -1,6 +1,11 @@
 import { QWEN3_ASR } from '../shared/constants'
 
-const MAX_HOTWORDS_CHARS = 2_000
+// Qwen3 consumes up to 13 audio tokens per second. Bound hotwords by UTF-8
+// bytes (a conservative token upper bound), leaving room for prompt and output.
+const AUDIO_TOKENS_PER_SECOND = 13
+const PROMPT_RESERVE = 32
+// Each clip is decoded independently. A one-word tail loses context and often starts a false sentence.
+const MIN_TAIL_SECONDS = 5
 const ENERGY_WINDOW_SECONDS = 0.05
 const ENERGY_STEP_SECONDS = 0.025
 
@@ -9,10 +14,23 @@ export type Qwen3SegmentOptions = {
   maxSegmentSeconds?: number
 }
 
-export function formatQwen3Hotwords(terms: readonly string[]): string {
+export function getQwen3DecodeLimits(memoryBytes: number) {
+  // Longer prefill tensors share the process with Electron and possibly X-ASR.
+  const gib = memoryBytes / 1024 ** 3
+  const maxSegmentSeconds = gib >= 24 ? QWEN3_ASR.SEGMENT_MAX_SECONDS : gib >= 16 ? 30 : 20
+  const maxTotalLen = gib >= 24 ? 1536 : 1024
+  const maxHotwordBytes =
+    maxTotalLen -
+    maxSegmentSeconds * AUDIO_TOKENS_PER_SECOND -
+    PROMPT_RESERVE -
+    QWEN3_ASR.MAX_NEW_TOKENS
+  return { maxSegmentSeconds, maxTotalLen, maxHotwordBytes }
+}
+
+export function formatQwen3Hotwords(terms: readonly string[], maxBytes: number): string {
   const unique: string[] = []
   const seen = new Set<string>()
-  let totalChars = 0
+  let totalBytes = 0
 
   for (const raw of terms) {
     const cleaned = raw
@@ -20,11 +38,11 @@ export function formatQwen3Hotwords(terms: readonly string[]): string {
       .replace(/\s+/gu, ' ')
       .trim()
     if (!cleaned || seen.has(cleaned)) continue
-    const nextLength = totalChars + (unique.length > 0 ? 1 : 0) + cleaned.length
-    if (nextLength > MAX_HOTWORDS_CHARS) break
+    const nextLength = totalBytes + (unique.length > 0 ? 1 : 0) + Buffer.byteLength(cleaned)
+    if (nextLength > maxBytes) continue
     seen.add(cleaned)
     unique.push(cleaned)
-    totalChars = nextLength
+    totalBytes = nextLength
   }
 
   return unique.join(',')
@@ -40,10 +58,7 @@ export function splitAudioForQwen3(
   }
 
   const maxSeconds = options.maxSegmentSeconds ?? QWEN3_ASR.SEGMENT_MAX_SECONDS
-  const minSeconds = Math.min(
-    options.minSegmentSeconds ?? QWEN3_ASR.SEGMENT_MIN_SECONDS,
-    maxSeconds,
-  )
+  const minSeconds = Math.min(options.minSegmentSeconds ?? maxSeconds * 0.75, maxSeconds)
   const maxSamples = Math.max(1, Math.round(maxSeconds * sampleRate))
   const minSamples = Math.max(1, Math.round(minSeconds * sampleRate))
 
@@ -53,12 +68,14 @@ export function splitAudioForQwen3(
 
   const windowSamples = Math.max(1, Math.round(ENERGY_WINDOW_SECONDS * sampleRate))
   const stepSamples = Math.max(1, Math.round(ENERGY_STEP_SECONDS * sampleRate))
+  // Respect custom segment bounds even when the search window is narrower than the tail target.
+  const tailSamples = Math.min(maxSamples - minSamples, Math.round(MIN_TAIL_SECONDS * sampleRate))
   const segments: Float32Array[] = []
 
   let offset = 0
   while (samples.length - offset > maxSamples) {
     const searchStart = offset + minSamples
-    const searchEnd = offset + maxSamples
+    const searchEnd = Math.min(offset + maxSamples, samples.length - tailSamples)
     const splitAt = findLowestEnergyPoint(
       samples,
       searchStart,

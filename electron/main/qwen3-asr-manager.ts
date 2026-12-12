@@ -1,10 +1,20 @@
+import { app } from 'electron'
+import { totalmem } from 'node:os'
+import path from 'node:path'
 import { AUDIO_CONFIG, QWEN3_ASR, RECORDING } from '../shared/constants'
 import type { LocalASRDownloadProgress, LocalASRStatus } from '../shared/types'
 import { createASRRuntimeController } from './asr-runtime-controller'
 import { configManager } from './config-manager'
-import { formatQwen3Hotwords } from './qwen3-asr-audio'
+import { withQwen3DecodeBudget } from './asr-runtime-policy'
+import { formatQwen3Hotwords, getQwen3DecodeLimits } from './qwen3-asr-audio'
 
 type Qwen3ASRRunResult = { stdout: string; stderr: string }
+
+const limits = getQwen3DecodeLimits(totalmem())
+
+function getHotwords(): string {
+  return formatQwen3Hotwords(configManager.getUserDictionary(), limits.maxHotwordBytes)
+}
 
 let recognitionQueue: Promise<void> = Promise.resolve()
 
@@ -24,15 +34,17 @@ const runtime = createASRRuntimeController({
     numThreads,
     sherpaModulePath,
     audioConfig: { sampleRate: AUDIO_CONFIG.SAMPLE_RATE },
+    cpuConfig: app.isPackaged
+      ? path.join(process.resourcesPath, 'qwen3-cpu.conf')
+      : path.join(app.getAppPath(), 'electron', 'main', 'qwen3-cpu.conf'),
     model: {
       convFrontendFile: QWEN3_ASR.CONV_FRONTEND_FILE,
       encoderFile: QWEN3_ASR.ENCODER_FILE,
       decoderFile: QWEN3_ASR.DECODER_FILE,
       tokenizerDir: QWEN3_ASR.TOKENIZER_DIR,
-      maxTotalLen: QWEN3_ASR.MAX_TOTAL_LEN,
+      maxTotalLen: limits.maxTotalLen,
       maxNewTokens: QWEN3_ASR.MAX_NEW_TOKENS,
-      segmentMinSeconds: QWEN3_ASR.SEGMENT_MIN_SECONDS,
-      segmentMaxSeconds: QWEN3_ASR.SEGMENT_MAX_SECONDS,
+      segmentMaxSeconds: limits.maxSegmentSeconds,
     },
   }),
   releaseBeforeDelete: releaseQwen3ASR,
@@ -57,8 +69,8 @@ function enqueueRecognition(
       if (runtime.isTerminating()) await runtime.awaitTerminating()
       if (runtime.needsThreadReset()) await runtime.terminate()
       const modelDir = runtime.requireReadyModelDir()
-      const hotwords = formatQwen3Hotwords(configManager.getUserDictionary())
-      return await execute(modelDir, hotwords)
+      const hotwords = getHotwords()
+      return await withQwen3DecodeBudget(() => execute(modelDir, hotwords))
     } finally {
       runtime.scheduleIdleTermination()
     }
@@ -104,7 +116,7 @@ export async function warmQwen3ASR(): Promise<void> {
   runtime.clearIdleTimer()
   if (runtime.needsThreadReset()) await runtime.terminate()
   const modelDir = runtime.requireReadyModelDir()
-  const hotwords = formatQwen3Hotwords(configManager.getUserDictionary())
+  const hotwords = getHotwords()
   try {
     await runtime.call<void>({ command: 'warm', modelDir, hotwords })
   } finally {

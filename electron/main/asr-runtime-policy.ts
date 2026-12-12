@@ -27,11 +27,26 @@ export async function manageASRModels<T>(operation: () => Promise<T>): Promise<T
   }
 }
 
+const GIB = 1024 ** 3
+let qwen3Decodes = 0
+
+// Both ASR workers monitor the same RSS during a streaming second pass. Only give
+// the larger transient budget to a live decode; keep the usual idle ceiling.
+export async function withQwen3DecodeBudget<T>(decode: () => Promise<T>): Promise<T> {
+  qwen3Decodes += 1
+  try {
+    return await decode()
+  } finally {
+    qwen3Decodes -= 1
+  }
+}
+
 // Workers share main's address space. Check process RSS (not JS heap size),
 // including native ONNX Runtime allocations, and stop work rather than allowing continued growth.
 export function watchASRMemory(onLimit: () => void): () => void {
-  const budget = Math.min(4 * 1024 ** 3, Math.max(2.5 * 1024 ** 3, totalmem() / 4))
+  const machineBudget = Math.max(2.5 * GIB, totalmem() / 4)
   const timer = setInterval(() => {
+    const budget = Math.min(machineBudget, (qwen3Decodes > 0 ? 6 : 4) * GIB)
     if (process.memoryUsage.rss() > budget) {
       clearInterval(timer)
       onLimit()

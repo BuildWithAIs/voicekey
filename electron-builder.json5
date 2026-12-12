@@ -9,6 +9,7 @@
     buildResources: 'build',
   },
   files: ['dist', 'dist-electron', '!dist-electron/**/*.map', 'package.json'],
+  extraResources: [{ from: 'electron/main/qwen3-cpu.conf', to: 'qwen3-cpu.conf' }],
   asarUnpack: [
     '**/*.node',
     '**/node_modules/uiohook-napi/**',

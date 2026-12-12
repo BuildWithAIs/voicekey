@@ -7,6 +7,7 @@ import {
   getASRThreadCount,
   getASRIdleTimeout,
   watchASRMemory,
+  withQwen3DecodeBudget,
   manageASRModels,
   isManagingASRModels,
 } from './asr-runtime-policy'
@@ -39,6 +40,39 @@ describe('ASR resource budgets', () => {
     expect(limit).toHaveBeenCalledOnce()
     stop()
   })
+  it('shares temporary headroom with an existing streaming monitor and restores the idle cap on failure', async () => {
+    vi.spyOn(os, 'totalmem').mockReturnValue(24 * 1024 ** 3)
+    syncBuiltinESMExports()
+    vi.spyOn(process.memoryUsage, 'rss').mockReturnValue(5 * 1024 ** 3)
+    const limit = vi.fn()
+    const stop = watchASRMemory(limit)
+    await expect(
+      withQwen3DecodeBudget(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+        expect(limit).not.toHaveBeenCalled()
+        throw new Error('cancelled')
+      }),
+    ).rejects.toThrow('cancelled')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(limit).toHaveBeenCalledOnce()
+    stop()
+  })
+
+  it.each([
+    [16, 4],
+    [24, 6],
+    [64, 6],
+  ])('bounds Qwen3 peak memory on %i GiB hosts', async (gib, cap) => {
+    vi.spyOn(os, 'totalmem').mockReturnValue(gib * 1024 ** 3)
+    syncBuiltinESMExports()
+    vi.spyOn(process.memoryUsage, 'rss').mockReturnValue(cap * 1024 ** 3 + 1)
+    const limit = vi.fn()
+    const stop = watchASRMemory(limit)
+    await withQwen3DecodeBudget(() => vi.advanceTimersByTimeAsync(250))
+    expect(limit).toHaveBeenCalledOnce()
+    stop()
+  })
+
   it('serializes model management and releases its lock after failure', async () => {
     let reject!: (error: Error) => void
     const pending = manageASRModels(

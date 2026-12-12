@@ -29,8 +29,9 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 - `download-sources.ts` - 按地域排序后的顺序尝试模型下载源；首选源失败后自动切换备用源，全部失败才返回错误。
 - `local-asr-manager.ts` - 旧版标准识别（SenseVoiceSmall int8）ONNX 模型状态检测、按需下载、SHA-256 校验、显式删除与 worker 线程识别；保留向后兼容以便老用户平滑迁移。
 - `local-asr-worker.ts` - Worker 线程内通过原生 `sherpa-onnx-node` 创建并缓存 SenseVoice `OfflineRecognizer`，执行模型校验与本地 WAV 转写。
-- `qwen3-asr-audio.ts` - `Qwen3-ASR-0.6B` 的个人词典热词格式化、超长录音（>25s）低能量静音切分以及分段文本拼接工具。
-- `qwen3-asr-audio.test.ts` - 覆盖热词去重清理、短音频直通、长音频静音切分与中英文分段拼接。
+- `qwen3-asr-audio.ts` - 按物理内存选 Qwen3 单段上限（24 GiB 起 60 秒、16 GiB 起 30 秒、更小机型 20 秒）。未超限整段解码，超限时在每段最后四分之一内选择低能量切点，至少留 5 秒尾段。热词按 UTF-8 字节预算取完整词，预留音频、提示和输出空间。分段识别后再拼接全文。
+- `qwen3-asr-audio.test.ts` - 覆盖热词边界、不同内存配置、整段识别、五分钟音频采样连续性、尾段长度与中英文分段拼接。
+- `qwen3-cpu.conf` - sherpa-onnx 原生 CPU 配置，禁用内存池与内存模式缓存，减少长音频临时张量的常驻占用。通过 electron-builder 的 extraResources 复制到 ASAR 外。
 - `qwen3-asr-manager.ts` - 高精度识别模型 `Qwen3-ASR-0.6B int8` 的状态检测、按地域排序的双源可恢复下载、SHA-256 校验、显式删除、WAV 文件转写与流式 Two-Pass PCM 精修接口；自动透传个人词典热词。
 - `qwen3-asr-worker.ts` - Worker 线程内通过原生 `sherpa-onnx-node` 缓存 Qwen3-ASR `OfflineRecognizer`（按模型目录与热词变化重建），支持整段 WAV 与内存 PCM 输入及超长音频分段解码。
 - `streaming-asr-manager.ts` - 管理 X-ASR-zh-en 480 ms 模型目录与可恢复下载；负责流式会话、PCM 队列、显式删除、已消费帧确认、5 秒积压上限、可中断推理和自适应空闲卸载。当 `Qwen3-ASR-0.6B` 已下载就绪时，同步缓存会话 PCM 并在松键后自动执行 Two-Pass 高精度定稿（异常时平滑回退到流式草稿）。
@@ -71,7 +72,9 @@ This vocabulary is a decoding-bias approximation, not the training tokenizer.
 
 - `asr-runtime-policy.ts` budgets inference to one thread on battery and up to
   four on AC (capped at half of logical cores), watches main-process RSS including
-  native ONNX Runtime allocations (2.5–4 GiB according to host memory), and
+  native ONNX Runtime allocations (2.5–4 GiB according to host memory, with a
+  temporary ceiling of up to 6 GiB during Qwen3 decoding on larger machines,
+  still bounded by a quarter of RAM on those machines), and
   serializes model-management operations. Idle timers recheck battery/memory
   conditions.
 - `asr-download.ts` streams HTTPS downloads with cancellation and a size bound,
@@ -80,7 +83,7 @@ This vocabulary is a decoding-bias approximation, not the training tokenizer.
 - `asr-download.test.ts` verifies cache reuse, corrupt-file replacement and abort.
 - `local-asr-manager.test.ts` covers active/queued cancellation, inference deadlines
   and warm reuse/idle termination.
-- `asr-runtime-policy.test.ts` covers battery budgets, memory guarding and exclusive
+- `asr-runtime-policy.test.ts` covers battery budgets, shared decode and idle RSS limits, and exclusive
   model-management operations.
 - `streaming-asr-manager.test.ts` covers acknowledged backlog budgets, forced
   cancellation, missing audio and hung-worker timeouts.

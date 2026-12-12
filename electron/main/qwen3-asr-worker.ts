@@ -1,3 +1,4 @@
+import { accessSync, constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
@@ -6,6 +7,7 @@ import { joinQwen3Segments, splitAudioForQwen3 } from './qwen3-asr-audio'
 type Qwen3ASRWorkerData = {
   numThreads: number
   sherpaModulePath: string
+  cpuConfig: string
   audioConfig: {
     sampleRate: number
   }
@@ -16,7 +18,6 @@ type Qwen3ASRWorkerData = {
     tokenizerDir: string
     maxTotalLen: number
     maxNewTokens: number
-    segmentMinSeconds: number
     segmentMaxSeconds: number
   }
 }
@@ -73,6 +74,8 @@ let cachedRecognizerModelDir: string | null = null
 let cachedHotwords = ''
 
 function createRecognizer(modelDir: string, hotwords = ''): OfflineRecognizer {
+  // sherpa opens this file natively; fail here instead of exiting on a missing config.
+  accessSync(data.cpuConfig, constants.R_OK)
   return new sherpa.OfflineRecognizer({
     featConfig: { sampleRate: data.audioConfig.sampleRate, featureDim: 80 },
     modelConfig: {
@@ -89,7 +92,7 @@ function createRecognizer(modelDir: string, hotwords = ''): OfflineRecognizer {
         hotwords,
       },
       numThreads: data.numThreads,
-      provider: 'cpu',
+      provider: `cpu:${data.cpuConfig}`,
       debug: 0,
     },
   })
@@ -123,7 +126,6 @@ function transcribeSamples(
 
   const recognizer = getCachedRecognizer(modelDir, hotwords)
   const segments = splitAudioForQwen3(samples, sampleRate, {
-    minSegmentSeconds: data.model.segmentMinSeconds,
     maxSegmentSeconds: data.model.segmentMaxSeconds,
   })
   const outputs: string[] = []
