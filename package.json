@@ -132,6 +132,9 @@
     "electron-builder-squirrel-windows": {
       "electron-winstaller": "^5.4.4"
     },
-    "minimatch@10": "^11.0.12"
+    "minimatch@10": "^11.0.12",
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }
