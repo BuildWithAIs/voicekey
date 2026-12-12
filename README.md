@@ -78,8 +78,8 @@ block the application UI.
 | **Live preview**      | X-ASR 480 ms         | Shows partial Chinese and English text with punctuation and English casing | 586 MiB              |
 | **Standard (legacy)** | SenseVoiceSmall int8 | Detects Mandarin, English, Cantonese, Japanese and Korean                  | 229 MiB              |
 
-High accuracy and the second pass are available on the main branch. The v0.3.5 packages include
-Standard and Live preview only. Use Settings to download models and select one mode at a time.
+High accuracy and the second pass require Voice Key v0.4.0 or later. Download Qwen3 in
+**Settings → Voice input**. You can install several models and select one mode at a time.
 
 Voice Key checks model sizes and SHA-256 hashes and keeps the files in the local app data directory.
 For Qwen3 and X-ASR downloads, it reads a country code to prioritize download sources without

@@ -11,8 +11,8 @@ export function recognition(lang: Language) {
   const t = (cn: string, en: string) => (lang === 'zh' ? cn : en)
   return {
     versionNote: t(
-      '高精度识别和实时校对已加入主分支。v0.3.5 安装包提供标准识别和实时识别，不含 Qwen3。',
-      'High accuracy and the second pass are on the main branch. The v0.3.5 installers include Standard and Live preview, without Qwen3.',
+      '高精度识别和实时校对需要 Voice Key v0.4.0 或更高版本。请在「设置 → 语音输入」下载 Qwen3。',
+      'High accuracy and the second pass require Voice Key v0.4.0 or later. Download Qwen3 in Settings → Voice input.',
     ),
     models: [
       {
