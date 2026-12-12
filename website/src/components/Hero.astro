@@ -1,0 +1,158 @@
+---
+import { Image } from 'astro:assets'
+import { Check, Download, Mic, Play, RotateCcw, Square, Terminal } from 'lucide-react'
+import lake from '../assets/alpine-lake.webp'
+import type { Language } from '../content'
+
+interface Props {
+  lang: Language
+}
+const zh = Astro.props.lang === 'zh'
+const t = (cn: string, en: string) => (zh ? cn : en)
+const example = t(
+  '周六去湖边徒步吧，记得带上相机。',
+  'Let’s hike to the lake on Saturday. Bring a camera.',
+)
+const levels = [
+  4, 7, 12, 7, 16, 24, 32, 21, 9, 14, 8, 5, 9, 18, 29, 23, 15, 22, 34, 28, 16, 10, 7, 13, 7, 5, 11,
+  19, 31, 37, 24, 12, 18, 28, 16, 10, 7, 4, 9, 13, 20, 30, 23, 16, 8, 13, 19, 9, 6, 4,
+]
+---
+
+<section class="hero" data-demo>
+  <Image
+    class="landscape"
+    src={lake}
+    alt=""
+    widths={[768, 1280, 1920]}
+    sizes="100vw"
+    quality={88}
+    priority
+  />
+  <div class="hero-copy wrap">
+    <p class="hero-kicker">
+      <span aria-hidden="true"></span>
+      {t('免费开源 · 本地语音输入', 'Free & open-source voice input')}
+    </p>
+    <h1>
+      {t('按住说话，', 'Hold to talk. ')}
+      <em>{t('松开输入。', 'Release to type.')}</em>
+    </h1>
+    <p class="lead">
+      {t(
+        '语音在本机识别，文字直接写到光标处。',
+        'Voice Key turns speech into text where your cursor is.',
+      )}
+      <br />
+      {zh ? '' : ' '}
+      {t(
+        '下载模型后可离线听写，无需订阅。',
+        'Download a model to dictate offline. No subscription needed.',
+      )}
+    </p>
+    <div class="actions">
+      <a class="button" href="#download">
+        <Download size={19} />
+        {t('免费下载', 'Download free')}
+      </a>
+      <button class="button secondary" type="button" aria-controls="dictation" hidden>
+        <span class="initial">
+          <Play size={15} fill="currentColor" />
+          {t('播放演示', 'Play demo')}
+        </span>
+        <span class="playing">
+          <Square size={13} fill="currentColor" />
+          {t('停止演示', 'Stop demo')}
+        </span>
+        <span class="finished">
+          <RotateCcw size={16} />
+          {t('重新播放', 'Replay')}
+        </span>
+      </button>
+    </div>
+    <div class="platforms">
+      <a href="#macos">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path d="M15.8 1c.2 1.2-.4 2.5-1.1 3.4-.8 1-2 1.6-3.2 1.5-.2-1.2.5-2.5 1.2-3.3.8-.9 2.1-1.5 3.1-1.6Zm4.3 7.1a4.8 4.8 0 0 0-2.3 4.1c0 2.5 2 3.9 2.9 4.2-.3 1-1 2.6-1.9 3.8-1.1 1.5-2 2.8-3.6 2.8-1.5 0-2-1-3.9-1s-2.5 1-3.9 1c-1.5 0-2.6-1.4-3.6-2.9C1.6 17 0 11.5 2.3 8a5.5 5.5 0 0 1 4.6-2.4c1.6 0 3.1 1.1 4.2 1.1s2.9-1.3 4.9-1.1c1 .1 2.8.4 4.1 2.5Z" />
+        </svg>
+        macOS
+      </a>
+      <a href="#windows">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z" />
+        </svg>
+        Windows
+      </a>
+      <a href="#linux">
+        <Terminal size={16} strokeWidth={2.5} />
+        Linux
+      </a>
+    </div>
+  </div>
+  <div
+    class="voice-preview"
+    id="dictation"
+    role="img"
+    aria-label={t('实时识别示例，', 'Live preview example. ') + example}
+  >
+    <p class="dictated">
+      <span>{example}</span>
+      <i></i>
+    </p>
+    <div class="recording" aria-hidden="true">
+      <span class="mic">
+        <Mic size={21} strokeWidth={2.2} />
+      </span>
+      <div class="wave">
+        {levels.map((height, i) => (
+          <i style={`height:${height}px;animation-delay:-${(i * 137) % 660}ms`}></i>
+        ))}
+      </div>
+      <span class="timer">0:04</span>
+    </div>
+    <div class="inserted">
+      <Check size={20} />
+      {t('已输入到当前应用', 'Inserted into the current app')}
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-announcement></span>
+</section>
+
+<script>
+  const hero = document.querySelector<HTMLElement>('[data-demo]')!
+  const play = hero.querySelector<HTMLButtonElement>('button')!
+  const output = hero.querySelector<HTMLElement>('.dictated span')!
+  const timer = hero.querySelector<HTMLElement>('.timer')!
+  const announcement = hero.querySelector<HTMLElement>('[data-announcement]')!
+  const sample = output.textContent ?? ''
+  const duration = 4000
+  let frame: number
+  play.hidden = false
+  play.addEventListener('click', () => {
+    cancelAnimationFrame(frame)
+    announcement.textContent = ''
+    if (hero.dataset.state === 'playing') {
+      hero.dataset.state = 'initial'
+      output.textContent = sample
+      timer.textContent = '0:04'
+      return
+    }
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const start = performance.now()
+    hero.dataset.state = 'playing'
+    const render = (now: number) => {
+      const elapsed = reduced ? duration : Math.max(0, now - start)
+      const count = Math.ceil((elapsed / duration) * sample.length)
+      if (output.textContent?.length !== count) output.textContent = sample.slice(0, count)
+      const seconds = '0:0' + Math.floor(elapsed / 1000)
+      if (timer.textContent !== seconds) timer.textContent = seconds
+      if (elapsed < duration) {
+        frame = requestAnimationFrame(render)
+      } else {
+        hero.dataset.state = 'finished'
+        announcement.textContent = hero.querySelector('.inserted')!.textContent + ' ' + sample
+      }
+    }
+    render(start)
+  })
+</script>

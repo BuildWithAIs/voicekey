@@ -39,11 +39,10 @@ cursor is active.
 
 - **Local-first transcription** — raw audio is processed on your device with downloadable ONNX
   models; no ASR API key is required.
-- **Two recognition modes** — choose compact SenseVoice final transcription or bilingual X-ASR
-  partial transcription with punctuation and English casing.
-- **Personal dictionary** — use your own names and terms for realtime ASR hotwords and optional LLM-assisted corrections.
-- **Optional text cleanup** — connect OpenAI, Anthropic, DeepSeek, OpenRouter, or a custom OpenAI-compatible
-  endpoint using your own API key.
+- **Local models** — use Qwen3 for recognition on release or X-ASR for live Chinese and English
+  text. With both installed, Qwen3 runs a second pass after live dictation.
+- **Personal dictionary** — use names and terms as hints for Qwen3, X-ASR and optional cloud editing.
+- **Optional text cleanup** — connect OpenAI, Anthropic, DeepSeek, TokenDance or OpenRouter.
 - **Translation in place** — translate selected text and replace it in the current application with
   a dedicated shortcut.
 - **Desktop-native workflow** — configurable global hotkeys, microphone selection, a status HUD,
@@ -71,26 +70,24 @@ The Electron main process owns microphone sessions, model files, hotkeys, creden
 updates, and text injection. Speech recognition runs in worker threads so model inference does not
 block the application UI.
 
-SenseVoice automatically detects Mandarin, English, Cantonese, Japanese, and Korean.
-The user dictionary page in the sidebar supports searching, adding, and deleting entries,
-and is shared by both modes: realtime recognition uses native
-decoding bias, while classic recognition uses the existing refinement/translation request
-when enabled. Adding dictionary terms does not enable cloud processing. When cloud text
-processing is enabled, dictionary terms accompany the transcript sent to your LLM provider.
-
 ### Recognition modes
 
-| Mode          | Local models         | Experience                                                                    | Approximate download |
-| ------------- | -------------------- | ----------------------------------------------------------------------------- | -------------------- |
-| **Classic**   | SenseVoiceSmall int8 | Transcribes after recording; best for a compact, simple setup                 | 240 MB               |
-| **Streaming** | X-ASR-zh-en 480 ms   | Shows bilingual partial text with model-native punctuation and English casing | 586 MB               |
+| Mode                  | Local model          | Experience                                                                 | Approximate download |
+| --------------------- | -------------------- | -------------------------------------------------------------------------- | -------------------- |
+| **High accuracy**     | Qwen3-ASR-0.6B int8  | Transcribes on release and handles mixed Chinese and English               | 941 MiB              |
+| **Live preview**      | X-ASR 480 ms         | Shows partial Chinese and English text with punctuation and English casing | 586 MiB              |
+| **Standard (legacy)** | SenseVoiceSmall int8 | Detects Mandarin, English, Cantonese, Japanese and Korean                  | 229 MiB              |
 
-The modes are mutually exclusive. Model files are downloaded only when requested from Settings,
-stored under Electron's per-user application data directory, and verified against pinned file sizes
-and SHA-256 hashes. Before a Streaming model download, Voice Key reads the two-letter country code
-for the current public connection without storing or logging its IP address. Mainland China prefers
-ModelScope, while the United States and other overseas connections prefer Hugging Face; either
-source remains available as a fallback.
+High accuracy and the second pass are available on the main branch. The v0.3.5 packages include
+Standard and Live preview only. Use Settings to download models and select one mode at a time.
+
+Voice Key checks model sizes and SHA-256 hashes and keeps the files in the local app data directory.
+For Qwen3 and X-ASR downloads, it reads a country code to prioritize download sources without
+storing or logging the public IP. Users in mainland China get hf-mirror.com or ModelScope first.
+Other known locations get Hugging Face first. If the first source fails, the app tries the other.
+
+Manage names and terms from the dictionary in the sidebar. Standard can use them during cloud
+editing. Adding terms leaves your cloud settings unchanged.
 
 ## Installation
 
@@ -107,7 +104,7 @@ Download the latest build from
 ### First run
 
 1. Open **Settings** and select a microphone.
-2. Download either the **Classic** or **Streaming** local recognition model.
+2. Download and select a local recognition model in **Voice input**.
 3. Optionally configure an LLM provider for transcript cleanup and translation.
 4. Focus any text field, hold the push-to-talk hotkey, speak, and release to insert the result.
 
@@ -157,7 +154,7 @@ For Omarchy or Arch Linux, install the downloaded package:
 sudo pacman -U "/path/to/voice-key-package.pkg.tar.zst"
 ```
 
-On Omarchy/Hyprland, open **Settings → Linux & Omarchy Integration** and select
+On Omarchy/Hyprland, open **Settings → Shortcuts → Linux & Omarchy Integration** and select
 **Install integration**. Voice Key manages only a marked block in
 `~/.config/hypr/bindings.lua`, checks for shortcut conflicts, keeps a backup, reloads Hyprland,
 and rolls back the change if validation fails.
@@ -172,13 +169,11 @@ running the supported Hyprland integration path.
 
 ## Privacy and data flow
 
-Local transcription does not upload microphone audio. Optional cloud features have a narrower,
-explicit scope:
+All speech models process microphone audio locally.
 
-- **Transcript cleanup** sends the final recognized text—not the raw audio—to the configured LLM
-  provider.
-- **Translation** sends the selected text to that provider and replaces the selection with the
-  response.
+- **Refinement and dictation translation** send the final transcript and dictionary terms to
+  your provider. Connection tests use a sample message with dictionary terms.
+- **Selection translation** sends the selected text without the dictionary and replaces the selection.
 - **History and model files** remain in the application's local user-data directory.
 - **API keys** are managed by the Electron main process and are excluded from application logs.
 

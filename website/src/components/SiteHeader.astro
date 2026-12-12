@@ -1,33 +1,92 @@
 ---
 import { Image } from 'astro:assets'
+import { ArrowUpRight, Download, Languages, Menu, X } from 'lucide-react'
 import logo from '../assets/logo.png'
-const { lang = 'en', page = '' } = Astro.props
+import { repository, type Language } from '../content'
+
+interface Props {
+  lang: Language
+  page?: string
+}
+const { lang, page = '' } = Astro.props
 const zh = lang === 'zh'
 const home = zh ? '/zh/' : '/'
+const links = [
+  ['#features', zh ? '功能' : 'Features'],
+  ['guide/', zh ? '使用指南' : 'Guide'],
+  ['privacy/', zh ? '隐私' : 'Privacy'],
+  ['#faq', zh ? '常见问题' : 'FAQ'],
+]
 ---
 
 <header class="site-header wrap">
   <a class="brand" href={home}>
-    <Image src={logo} width={36} height={36} alt="" />
+    <Image src={logo} width={34} height={34} alt="" />
     Voice Key
   </a>
-  <nav aria-label={zh ? '主导航' : 'Main navigation'}>
-    <a class="nav-detail" href={`${home}#features`}>
-      {zh ? '为什么选择' : 'Why Voice Key'}
+  <nav id="navigation" aria-label={zh ? '主导航' : 'Main navigation'}>
+    {links.map(([path, label]) => (
+      <a href={home + path} aria-current={path === page + '/' ? 'page' : undefined}>
+        {label}
+      </a>
+    ))}
+    <a href={repository}>
+      GitHub <ArrowUpRight size={14} />
     </a>
-    <a class="nav-detail" href={`${home}privacy/`}>
-      {zh ? '隐私' : 'Privacy'}
-    </a>
-    <a href={`${home}guide/`}>{zh ? '使用指南' : 'Get started'}</a>
+  </nav>
+  <div class="utilities">
     <a
       class="language"
       href={`${zh ? '/' : '/zh/'}${page ? `${page}/` : ''}`}
       lang={zh ? 'en' : 'zh-CN'}
+      aria-label={zh ? 'EN — English' : '中文版'}
     >
-      {zh ? 'EN' : '中文'}
+      <Languages size={17} /> {zh ? 'EN' : '中文'}
     </a>
     <a class="button small" href={`${home}#download`}>
-      {zh ? '免费下载' : 'Download'}
+      <Download size={15} />
+      {zh ? '下载' : 'Download'}
     </a>
-  </nav>
+    <button
+      class="menu-toggle"
+      aria-label={zh ? '导航菜单' : 'Navigation menu'}
+      aria-controls="navigation"
+      aria-expanded="false"
+    >
+      <Menu size={22} />
+      <X size={22} />
+    </button>
+  </div>
 </header>
+
+<script>
+  const header = document.querySelector<HTMLElement>('.site-header')!
+  const toggle = header.querySelector<HTMLButtonElement>('.menu-toggle')!
+  const setOpen = (open: boolean) => {
+    toggle.setAttribute('aria-expanded', String(open))
+    header.classList.toggle('open', open)
+  }
+  toggle.addEventListener('click', () => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true'
+    setOpen(open)
+    if (open) header.querySelector<HTMLElement>('nav a')?.focus()
+  })
+  document.addEventListener('click', (event) => {
+    if (!(event.target as Element).closest('.menu-toggle')) setOpen(false)
+  })
+  header.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !header.contains(event.relatedTarget as Node)) setOpen(false)
+  })
+  header.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && header.classList.contains('open')) {
+      setOpen(false)
+      toggle.focus()
+    }
+  })
+  const language = header.querySelector<HTMLAnchorElement>('.language')!
+  const syncSection = () => {
+    language.hash = location.hash
+  }
+  syncSection()
+  window.addEventListener('hashchange', syncSection)
+</script>

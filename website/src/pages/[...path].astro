@@ -1,7 +1,13 @@
 ---
-import { documents } from '../content'
+import { ArrowUpRight, ArrowRight, Download, BookOpen, ShieldCheck } from 'lucide-react'
+import { documents, release, repository, type SiteDocument } from '../content'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import SiteHeader from '../components/SiteHeader.astro'
+import Recognition from '../components/Recognition.astro'
+
+interface Props {
+  doc: SiteDocument
+}
 export function getStaticPaths() {
   return documents.map((doc) => ({
     params: { path: `${doc.lang === 'zh' ? 'zh/' : ''}${doc.path}` },
@@ -10,46 +16,63 @@ export function getStaticPaths() {
 }
 const { doc } = Astro.props
 const zh = doc.lang === 'zh'
+const guide = doc.path === 'guide'
+const home = zh ? '/zh/' : '/'
+const Icon = guide ? BookOpen : ShieldCheck
 ---
 
 <BaseLayout title={`${doc.title} — Voice Key`} description={doc.description} lang={doc.lang}>
   <SiteHeader lang={doc.lang} page={doc.path} />
-  <main id="main" class="wrap article">
-    <p class="eyebrow">VOICE KEY / {doc.path.toUpperCase()}</p>
-    <h1>{doc.title}</h1>
-    <p class="lead">{doc.description}</p>
-    {doc.sections.map(([title, text]) => (
-      <section>
-        <h2>{title}</h2>
-        <p>{text}</p>
-      </section>
-    ))}
-    <section>
-      <h2>{zh ? '相关链接' : 'Useful links'}</h2>
-      <p>
-        <a href="https://github.com/BuildWithAIs/voicekey/releases/latest">
-          {zh ? '下载最新版本' : 'Download the latest release'}
-        </a>{' '}
-        ·{' '}
-        <a
-          href={`https://github.com/BuildWithAIs/voicekey/blob/main/README${zh ? '.zh-CN' : ''}.md`}
-        >
-          {zh ? '项目说明与安装排错' : 'Project documentation & troubleshooting'}
-        </a>{' '}
-        · <a href="https://github.com/BuildWithAIs/voicekey/issues">GitHub Issues</a>
-      </p>
-      <p>
-        <a href={`${zh ? '/zh/' : '/'}${doc.path === 'guide' ? 'privacy' : 'guide'}/`}>
-          {doc.path === 'guide'
-            ? zh
-              ? '隐私与数据流'
-              : 'Privacy & data flow'
-            : zh
-              ? '开始使用'
-              : 'Getting started'}
-        </a>{' '}
-        · <a href={`${zh ? '/zh/' : '/'}${doc.path}.md`}>Markdown</a>
-      </p>
-    </section>
+  <main id="main" class="wrap docs">
+    <div class="doc-intro">
+      <Icon size={32} />
+      <h1>{doc.title}</h1>
+      <p class="lead">{doc.description}</p>
+    </div>
+    <div class="doc-body">
+      <nav class="toc" aria-label={zh ? '本页目录' : 'On this page'}>
+        <strong>{zh ? '本页目录' : 'On this page'}</strong>
+        {doc.sections.map(([id, title]) => (
+          <a href={`#${id}`}>{title}</a>
+        ))}
+        <a href={`${home}${doc.path}.md`}>
+          Markdown <ArrowUpRight size={14} />
+        </a>
+      </nav>
+      <article>
+        {doc.sections.map(([id, title, text]) => (
+          <section id={id}>
+            <h2>{title}</h2>
+            <p>{text}</p>
+            {id === 'install' && (
+              <a class="button" href={release}>
+                <Download size={17} /> {zh ? '在 GitHub 选择安装包' : 'Get the app on GitHub'}
+              </a>
+            )}
+            {id === 'models' && <Recognition lang={doc.lang} />}
+          </section>
+        ))}
+        <section class="help">
+          <h2>{zh ? '需要帮助？' : 'Need help?'}</h2>
+          <p>
+            {zh
+              ? '反馈问题时，请注明系统版本和识别模式。请勿公开 API Key、私人文字或录音。'
+              : 'Include your OS version and recognition mode in bug reports. Keep API keys, private text and recordings out of public issues.'}
+          </p>
+          <div class="actions">
+            <a class="text-link" href={`${repository}/blob/main/README${zh ? '.zh-CN' : ''}.md`}>
+              {zh ? '安装排错' : 'Troubleshooting'} <ArrowUpRight size={15} />
+            </a>
+            <a class="text-link" href={`${repository}/issues`}>
+              GitHub Issues <ArrowUpRight size={15} />
+            </a>
+          </div>
+        </section>
+        <a class="next-page" href={`${home}${guide ? 'privacy' : 'guide'}/`}>
+          {guide ? (zh ? '隐私与数据' : 'Privacy & data') : zh ? '使用指南' : 'Get started'}
+          <ArrowRight size={20} />
+        </a>
+      </article>
+    </div>
   </main>
 </BaseLayout>

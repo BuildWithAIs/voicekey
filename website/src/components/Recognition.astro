@@ -1,0 +1,31 @@
+---
+import { AudioLines, CheckCheck, Feather, Info } from 'lucide-react'
+import { recognition, type Language } from '../content'
+
+interface Props {
+  lang: Language
+}
+const { models, versionNote } = recognition(Astro.props.lang)
+const icons = [CheckCheck, AudioLines, Feather]
+---
+
+<div class="model-list">
+  {models.map(({ title, model, size, description }, index) => {
+    const Icon = icons[index]
+    return (
+      <div class="model">
+        <Icon size={22} />
+        <div>
+          <h3>{title}</h3>
+          <p class="meta">
+            {model} · {size}
+          </p>
+        </div>
+        <p>{description}</p>
+      </div>
+    )
+  })}
+</div>
+<p class="version-note">
+  <Info size={16} /> {versionNote}
+</p>

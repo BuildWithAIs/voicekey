@@ -15,6 +15,8 @@ const {
   software = false,
 } = Astro.props
 const site = 'https://voicekey.buildwithais.com'
+const shareImage = `${site}/share-${lang}.jpg`
+const imageAlt = lang === 'zh' ? 'Voice Key 本地语音输入演示' : 'Voice Key on-device dictation demo'
 const path = Astro.url.pathname.replace(/^\/zh(?=\/|$)/, '') || '/'
 const normalized = path.endsWith('/') ? path : `${path}/`
 const canonical = `${site}${lang === 'zh' ? '/zh' : ''}${normalized}`
@@ -55,12 +57,16 @@ const schema = {
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={`${site}/og.png`} />
+    <meta property="og:image" content={shareImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
     <meta property="og:locale" content={lang === 'zh' ? 'zh_CN' : 'en_US'} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={`${site}/og.png`} />
+    <meta name="twitter:image" content={shareImage} />
+    <meta name="twitter:image:alt" content={imageAlt} />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="describedby" href="/llms.txt" />
@@ -87,7 +93,7 @@ const schema = {
       <a class="brand" href={lang === 'zh' ? '/zh/' : '/'}>
         Voice Key
         <span class="footer-note">
-          {lang === 'zh' ? '免费开源 · 本地优先' : 'Open source. Local first.'}
+          {lang === 'zh' ? '免费开源 · 本地优先' : 'Free and open source'}
         </span>
       </a>
       <div>
@@ -95,7 +101,9 @@ const schema = {
           {lang === 'zh' ? '隐私与数据' : 'Privacy & data'}
         </a>
         <a href="https://github.com/BuildWithAIs/voicekey">GitHub ↗</a>
-        <a href="/llms.txt">llms.txt</a>
+        <a href={lang === 'zh' ? '/zh/guide/' : '/guide/'}>
+          {lang === 'zh' ? '使用指南' : 'Guide'}
+        </a>
       </div>
     </footer>
   </body>

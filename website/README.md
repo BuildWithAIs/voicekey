@@ -6,17 +6,19 @@ open-source software, local recognition and optional user-selected AI services.
 
 ## Structure
 
-- `src/components/HomePage.astro`: Shared localized homepage, accessible scenario
-  tabs, product illustration (not a recording), FAQs and release download links.
-- `src/components/SiteHeader.astro`: Shared navigation with equivalent-page language switching.
-- `src/layouts/BaseLayout.astro`: HTML shell, metadata, canonical and language links,
-  homepage software structured data, footer and skip link. The 404 page is noindex.
-- `src/content.ts`: Shared bilingual installation and privacy documentation.
-- `src/pages/[...path].astro`: Human-readable documentation routes.
-- `src/pages/[...document].md.ts`: Static Markdown versions from the same content.
-- `src/styles/global.css`: Light design system, responsive layouts and reduced-motion support.
-- `public/llms.txt`: Product facts, capability boundaries and documentation index for agents.
-- `public/robots.txt` and `astro.config.mjs`: Crawl policy and localized HTML sitemap.
+- `src/components/HomePage.astro` renders localized features, scenario tabs, FAQs and downloads.
+- `src/components/Hero.astro` plays a local four-second text example over responsive sizes of
+  `src/assets/alpine-lake.webp`. Reduced-motion users get the finished example immediately.
+- `src/components/SiteHeader.astro` handles the mobile menu and keeps the current section when switching languages.
+- `src/components/Recognition.astro` renders the model comparison on the homepage and guide.
+- `src/layouts/BaseLayout.astro` owns metadata, localized `public/share-{en,zh}.jpg` previews,
+  software structured data, footer and skip link. The 404 page is noindex.
+- `src/content.ts` holds the bilingual guides, privacy text, model details and version differences.
+- `src/pages/[...path].astro` renders the guide and privacy pages with section navigation.
+- `src/pages/[...document].md.ts` and `src/pages/llms.txt.ts` generate Markdown and the product
+  index from the same model descriptions.
+- `src/styles/global.css` covers responsive layouts and reduced-motion support.
+- `public/robots.txt` and `astro.config.mjs` control crawling and the localized HTML sitemap.
 
 Homepages are `/` and `/zh/`. Guides are `/guide/` and `/zh/guide/`;
 privacy pages are `/privacy/` and `/zh/privacy/`. Markdown versions use `.md`
@@ -39,5 +41,7 @@ npm run deploy
 Deployment builds the site and publishes through `wrangler.jsonc` to the existing
 `voicekey-site` Worker and `voicekey.buildwithais.com/*` route. Verify English and
 Chinese layouts, scenario tabs, FAQ disclosure, language links, downloads, 404,
-metadata, sitemap and Markdown endpoints before publishing. Keep capability and
-privacy claims synchronized with the app and `llms.txt`.
+metadata, sitemap and Markdown endpoints before publishing. When publishing a new desktop
+version, check the release notes in the download section and `recognition()` against the release
+tag. Compare model names and download sizes with `src/pages/settings/AsrSection.tsx` in the
+desktop app. Check dictionary and provider claims against the dictation and translation code.
