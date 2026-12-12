@@ -112,6 +112,8 @@ export interface TranslationConfig {
 
 export interface HotkeyConfig {
   pttKey: string
+  /** Empty disables the global shortcut. The tray action remains available. */
+  pasteLastKey: string
   toggleSettings: string
   translateKey: string
 }

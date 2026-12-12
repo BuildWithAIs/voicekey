@@ -111,9 +111,22 @@ function handleModelDownload(
     try {
       await releaseOther()
       if (request.cancelled) throw new Error('Download cancelled')
-      return await download((progress) => {
+      const firstInstall =
+        !getLocalASRStatus().ready && !getQwen3ASRStatus().ready && !getStreamingASRStatus().ready
+      const status = await download((progress) => {
         if (!event.sender.isDestroyed()) event.sender.send(progressChannel, progress)
       })
+      // The settings page may have closed while the first model was downloading.
+      // Only replace the unconfigured legacy default, never an explicit selection.
+      if (firstInstall && !request.cancelled && status.ready && mode !== 'classic') {
+        const current = configManager.getASRConfig()
+        if (!current.streamingEnabled && current.classicModel === 'sensevoice') {
+          configManager.setASRConfig(
+            mode === 'streaming' ? { streamingEnabled: true } : { classicModel: 'qwen3-asr' },
+          )
+        }
+      }
+      return status
     } finally {
       if (pendingDownload === request) pendingDownload = null
     }
@@ -138,7 +151,7 @@ export function registerConfigHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.CONFIG_SET,
     async (
-      _event,
+      event,
       config: {
         userDictionary?: string[]
         app?: Partial<AppPreferences>
@@ -154,6 +167,7 @@ export function registerConfigHandlers(): void {
       }
 
       // Validate before applying any other section of this config patch.
+      if ('hotkey' in config) assertSettingsWindowSender(event, 'Shortcut settings')
       if ('userDictionary' in config) {
         configManager.setUserDictionary(config.userDictionary)
       }

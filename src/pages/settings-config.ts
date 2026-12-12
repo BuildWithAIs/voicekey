@@ -4,7 +4,7 @@ import {
   normalizeLLMRefineConfig,
   resolveLLMConnection,
 } from '@electron/shared/llm-config'
-import type { AppConfig, LLMRefineConfig } from '@electron/shared/types'
+import type { AppConfig, ASRConfig, LLMRefineConfig } from '@electron/shared/types'
 
 export type RefineFeatureFlags = {
   enabled: boolean
@@ -15,6 +15,29 @@ export type RefineFeatureFlags = {
 export type MicrophoneDeviceIdentity = {
   deviceId: string
   label: string
+}
+
+// Main may enable the first model while a microphone edit is waiting to save.
+export function getAsrPatch(current: ASRConfig, saved: ASRConfig): ASRConfig | undefined {
+  const patch: ASRConfig = {}
+  if ((current.lowVolumeMode ?? false) !== (saved.lowVolumeMode ?? false)) {
+    patch.lowVolumeMode = current.lowVolumeMode ?? false
+  }
+  if (
+    (current.streamingEnabled ?? false) !== (saved.streamingEnabled ?? false) ||
+    (current.classicModel ?? 'sensevoice') !== (saved.classicModel ?? 'sensevoice')
+  ) {
+    patch.streamingEnabled = current.streamingEnabled ?? false
+    patch.classicModel = current.classicModel ?? 'sensevoice'
+  }
+  if (
+    (current.microphoneDeviceId ?? '') !== (saved.microphoneDeviceId ?? '') ||
+    (current.microphoneDeviceLabel ?? '') !== (saved.microphoneDeviceLabel ?? '')
+  ) {
+    patch.microphoneDeviceId = current.microphoneDeviceId ?? ''
+    patch.microphoneDeviceLabel = current.microphoneDeviceLabel ?? ''
+  }
+  return Object.keys(patch).length ? patch : undefined
 }
 
 function normalizeMicrophoneLabel(label: string): string {

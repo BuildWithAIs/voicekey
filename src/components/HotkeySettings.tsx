@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Keyboard, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getDefaultHotkeys } from '@electron/shared/constants'
+import { pasteHotkeyIssue } from '@electron/shared/paste-hotkey'
 import type { HotkeyConfig } from '@electron/shared/types'
 import { Button } from '@/components/ui/button'
 import { type HotkeyValidationMessage, validateHotkey } from '@/lib/hotkey-utils'
@@ -15,7 +16,7 @@ interface HotkeySettingsProps {
   onChange: (value: HotkeyConfig) => void
 }
 
-const HOTKEY_KEYS = ['pttKey', 'toggleSettings', 'translateKey'] as const
+const HOTKEY_KEYS = ['pttKey', 'pasteLastKey', 'toggleSettings', 'translateKey'] as const
 
 export function HotkeySettings({
   value: config,
@@ -33,6 +34,11 @@ export function HotkeySettings({
     messageKey ? t(`hotkey.validation.${messageKey}`) : t('hotkey.validation.missing')
 
   const handleHotkeyChange = (key: (typeof HOTKEY_KEYS)[number], nextValue: string) => {
+    if (key === 'pasteLastKey' && !nextValue) {
+      setErrors({})
+      onChange({ ...config, pasteLastKey: '' })
+      return
+    }
     const validation = validateHotkey(nextValue, { allowModifierOnly: key === 'pttKey' })
     if (!validation.valid) {
       const message = getValidationMessage(validation.messageKey)
@@ -46,7 +52,12 @@ export function HotkeySettings({
       return
     }
 
-    setErrors((prev) => ({ ...prev, [key]: '' }))
+    const issue = pasteHotkeyIssue({ ...config, [key]: nextValue })
+    if (issue) {
+      setErrors((prev) => ({ ...prev, [key]: t(`hotkey.validation.${issue}`) }))
+      return
+    }
+    setErrors({})
     onChange({ ...config, [key]: nextValue })
   }
 
@@ -54,6 +65,7 @@ export function HotkeySettings({
     const defaults = getDefaultHotkeys(window.electronAPI?.platform)
     onChange({
       pttKey: defaults.PTT,
+      pasteLastKey: defaults.PASTE_LAST,
       toggleSettings: defaults.SETTINGS,
       translateKey: defaults.TRANSLATE,
     })
@@ -85,6 +97,15 @@ export function HotkeySettings({
           hasError={Boolean(errors.pttKey)}
           errorMessage={errors.pttKey}
           allowModifierOnly
+        />
+        <HotkeyRecorder
+          label={t('hotkey.pasteLastLabel')}
+          description={t('hotkey.pasteLastDescription')}
+          value={config.pasteLastKey}
+          onChange={(value) => handleHotkeyChange('pasteLastKey', value)}
+          hasError={Boolean(errors.pasteLastKey)}
+          errorMessage={errors.pasteLastKey}
+          clearable
         />
         <HotkeyRecorder
           label={t('hotkey.settingsLabel')}

@@ -1,10 +1,13 @@
 # Platform adapters
 
-- `clipboard.ts` — Async clipboard snapshot/restore for all available formats, delay, and Hyprland-vs-native copy/paste
-  shortcut dispatch used by `text-injector.ts` and `translation/translator.ts`.
+- `clipboard.ts` — Checks macOS Accessibility trust without prompting, dispatches platform copy/paste
+  shortcuts and snapshots all available clipboard formats. Dictation and translation check for
+  changed text before paste and restore, tolerating platform line endings. Hyprland also restores
+  after the temporary `wl-copy` provider leaves an empty clipboard. Identical plain text cannot
+  distinguish two copies, and system clipboard operations across apps are not atomic.
 - `linux-environment.ts` — Detects Linux display sessions and resolves Hyprland sockets and XDG
   config paths without trusting renderer input.
-- `hyprland-hotkeys.ts` — Converts Voice Key accelerators into managed Hyprland Lua bindings
+- `hyprland-hotkeys.ts` — Converts Voice Key accelerators into managed Hyprland Lua bindings, including paste on release,
   and provides pure helpers for updating the managed block.
 - `hyprland-integration.ts` — Owns Omarchy/Hyprland socket2 events, reversible user binding
   installation, config validation, and `wl-copy` + `wtype` clipboard injection that preserves

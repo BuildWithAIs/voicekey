@@ -1,6 +1,9 @@
 import { clipboard } from 'electron'
-import { createHash } from 'node:crypto'
+import { t } from './i18n'
 import {
+  AccessibilityError,
+  assertAccessibility,
+  assertClipboardText,
   captureClipboard,
   delay,
   restoreClipboard,
@@ -8,6 +11,8 @@ import {
 } from './platform/clipboard'
 import { hyprlandIntegration } from './platform/hyprland-integration'
 import { probeNativeKeyboard, typeWithNativeKeyboard } from './platform/native-keyboard'
+
+export { AccessibilityError }
 
 export class TextInjector {
   async injectText(text: string): Promise<void> {
@@ -18,36 +23,30 @@ export class TextInjector {
     }
 
     try {
-      const textHash = createHash('sha256').update(text, 'utf8').digest('hex')
       console.log('[TextInjector] Text length:', text.length)
-      console.log('[TextInjector] Text hash (sha256):', textHash)
-
       await delay(100)
+      assertAccessibility()
       await this.typeText(text)
       console.log(`[TextInjector] Text injected in ${Date.now() - startTime}ms`)
     } catch (error) {
-      console.error(
-        `[TextInjector] Failed to inject text after ${Date.now() - startTime}ms:`,
-        error,
-      )
-      throw new Error(
-        `Text injection failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        { cause: error },
-      )
+      if (error instanceof AccessibilityError) throw error
+      console.error(`[TextInjector] Failed to inject text after ${Date.now() - startTime}ms`)
+      throw new Error('Text injection failed', { cause: error })
     }
   }
 
   async checkPermissions(): Promise<{ hasPermission: boolean; message?: string }> {
     if (process.platform !== 'darwin') return { hasPermission: true }
     try {
+      assertAccessibility()
       await probeNativeKeyboard()
       return { hasPermission: true }
     } catch (error) {
-      console.log({ error })
       return {
         hasPermission: false,
-        message:
-          'macOS requires Accessibility permissions. Please go to System Preferences > Security & Privacy > Privacy > Accessibility and enable Voice Key.',
+        message: t(
+          error instanceof AccessibilityError ? 'errors.accessibilityRequired' : 'errors.internal',
+        ),
       }
     }
   }
@@ -69,18 +68,22 @@ export class TextInjector {
   }
 
   private async pasteFromClipboard(text: string): Promise<void> {
+    const hyprland = hyprlandIntegration.isActiveSession()
     const snapshot = await captureClipboard()
     try {
-      if (hyprlandIntegration.isActiveSession()) {
+      if (hyprland) {
         await hyprlandIntegration.pasteClipboardText(text)
       } else {
         await clipboard.writeText(text)
         await delay(50)
+        await assertClipboardText(text)
         await sendClipboardShortcut('paste')
         await delay(50)
       }
     } finally {
-      await restoreClipboard(snapshot)
+      // A restore failure does not mean the paste failed. Reporting it as
+      // an insertion error could lead the user to insert the same text twice.
+      await restoreClipboard(snapshot, true, { text, allowEmpty: hyprland })
     }
   }
 }

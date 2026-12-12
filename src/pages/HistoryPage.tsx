@@ -3,7 +3,7 @@ import { Copy, Mic, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { countCharacters } from '@electron/shared/constants'
-import type { HistoryCursor, HistoryItem } from '@electron/shared/types'
+import type { HistoryItem, HistoryPageResult } from '@electron/shared/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select'
 import { useStatFormatters } from '@/lib/useStatFormatters'
 import { cn } from '@/lib/utils'
+import { refreshHistory } from './history-refresh'
 
 interface DayGroup {
   label: string
@@ -24,19 +25,20 @@ interface DayGroup {
 
 const toDurationSeconds = (durationMs?: number) => Math.max(1, Math.round((durationMs ?? 0) / 1000))
 
+const emptyPage: HistoryPageResult = { items: [], total: 0, totalAll: 0 }
+
 export default function HistoryPage() {
   const { t } = useTranslation()
   const { locale, formatNumber } = useStatFormatters()
   const [searchQuery, setSearchQuery] = React.useState('')
+  const [composing, setComposing] = React.useState(false)
   const [effectiveQuery, setEffectiveQuery] = React.useState('')
   const [sortOrder, setSortOrder] = React.useState<'newest' | 'oldest'>('newest')
-  const [items, setItems] = React.useState<HistoryItem[]>([])
+  const [page, setPage] = React.useState(emptyPage)
+  const { items, total, totalAll, nextCursor: cursor } = page
   const [loadedRequest, setLoadedRequest] = React.useState<string | null>(null)
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [loadFailed, setLoadFailed] = React.useState(false)
-  const [cursor, setCursor] = React.useState<HistoryCursor | null>(null)
-  const [total, setTotal] = React.useState(0)
-  const [totalAll, setTotalAll] = React.useState(0)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [reloadVersion, setReloadVersion] = React.useState(0)
   const requestVersionRef = React.useRef(0)
@@ -77,9 +79,10 @@ export default function HistoryPage() {
   )
 
   React.useEffect(() => {
+    if (composing) return
     const timer = window.setTimeout(() => setEffectiveQuery(searchQuery.trim()), 250)
     return () => window.clearTimeout(timer)
-  }, [searchQuery])
+  }, [composing, searchQuery])
 
   const requestKey = JSON.stringify([effectiveQuery, sortOrder, reloadVersion])
   const loading = loadedRequest !== requestKey
@@ -90,15 +93,11 @@ export default function HistoryPage() {
       .then((data) => {
         if (version !== requestVersionRef.current) return
         setLoadFailed(false)
-        setItems(data.items)
-        setCursor(data.nextCursor ?? null)
-        setTotal(data.total)
-        setTotalAll(data.totalAll)
-        setSelectedId(data.items[0]?.id ?? null)
+        setPage(data)
+        setSelectedId(null)
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (version !== requestVersionRef.current) return
-        console.error('Failed to load history:', error)
         setLoadFailed(true)
       })
       .finally(() => {
@@ -111,9 +110,28 @@ export default function HistoryPage() {
     }
   }, [effectiveQuery, sortOrder, requestKey])
 
+  React.useEffect(() => {
+    if (loading || loadingMore || loadFailed) return
+    const onFocus = async () => {
+      const version = ++requestVersionRef.current
+      try {
+        const updated = await refreshHistory(
+          { query: effectiveQuery, sort: sortOrder },
+          page,
+          window.electronAPI.getHistory,
+        )
+        if (version === requestVersionRef.current) setPage(updated)
+      } catch {
+        if (version === requestVersionRef.current) toast.error(t('history.loadFailed'))
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [effectiveQuery, loadFailed, loading, loadingMore, page, sortOrder, t])
+
   const loadMore = React.useCallback(async () => {
     if (!cursor || loadingMore) return
-    const version = requestVersionRef.current
+    const version = ++requestVersionRef.current
     setLoadingMore(true)
     try {
       const data = await window.electronAPI.getHistory({
@@ -122,15 +140,9 @@ export default function HistoryPage() {
         cursor,
       })
       if (version !== requestVersionRef.current) return
-      setItems((current) => [...current, ...data.items])
-      setCursor(data.nextCursor ?? null)
-      setTotal(data.total)
-      setTotalAll(data.totalAll)
-    } catch (error) {
-      if (version === requestVersionRef.current) {
-        console.error('Failed to load more history:', error)
-        toast.error(t('history.loadFailed'))
-      }
+      setPage((current) => ({ ...data, items: [...current.items, ...data.items] }))
+    } catch {
+      if (version === requestVersionRef.current) toast.error(t('history.loadFailed'))
     } finally {
       if (version === requestVersionRef.current) setLoadingMore(false)
     }
@@ -153,7 +165,7 @@ export default function HistoryPage() {
   }, [items, formatDateGroup, formatters])
 
   const selected = React.useMemo(
-    () => items.find((item) => item.id === selectedId) ?? null,
+    () => items.find((item) => item.id === selectedId) ?? items[0] ?? null,
     [items, selectedId],
   )
 
@@ -162,8 +174,7 @@ export default function HistoryPage() {
       try {
         await navigator.clipboard.writeText(text)
         toast.success(t('history.copySuccess'))
-      } catch (error) {
-        console.error('Failed to copy history text:', error)
+      } catch {
         toast.error(t('history.copyFailed'))
       }
     },
@@ -173,19 +184,29 @@ export default function HistoryPage() {
   const deleteItem = React.useCallback(
     async (id: string) => {
       try {
+        const version = requestVersionRef.current
         await window.electronAPI.deleteHistoryItem(id)
+        // A pending query or an emptied page needs fresh totals and a cursor.
+        if (version !== requestVersionRef.current || (items.length === 1 && cursor)) {
+          setReloadVersion((value) => value + 1)
+          return
+        }
         requestVersionRef.current += 1
         setLoadingMore(false)
-        setItems((prev) => prev.filter((item) => item.id !== id))
-        setSelectedId((prev) => (prev === id ? null : prev))
-        setTotal((prev) => Math.max(0, prev - 1))
-        setTotalAll((prev) => Math.max(0, prev - 1))
-      } catch (error) {
-        console.error('Failed to delete item:', error)
+        setPage((prev) => ({
+          ...prev,
+          items: prev.items.filter((item) => item.id !== id),
+          total: Math.max(0, prev.total - 1),
+          totalAll: Math.max(0, prev.totalAll - 1),
+        }))
+        const index = items.findIndex((item) => item.id === id)
+        const neighbor = items[index + 1] ?? items[index - 1]
+        setSelectedId((prev) => (prev === id ? (neighbor?.id ?? null) : prev))
+      } catch {
         toast.error(t('history.deleteFailed'))
       }
     },
-    [t],
+    [cursor, items, t],
   )
 
   const clearAll = React.useCallback(async () => {
@@ -194,38 +215,18 @@ export default function HistoryPage() {
       await window.electronAPI.clearHistory()
       requestVersionRef.current += 1
       setLoadingMore(false)
-      setItems([])
+      setPage(emptyPage)
       setSelectedId(null)
-      setCursor(null)
-      setTotal(0)
-      setTotalAll(0)
-    } catch (error) {
-      console.error('Failed to clear history:', error)
+      setSearchQuery('')
+      setEffectiveQuery('')
+      setReloadVersion((value) => value + 1)
+    } catch {
       toast.error(t('history.clearFailed'))
     }
   }, [t])
 
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-muted-foreground">{t('history.loading')}</p>
-      </div>
-    )
-  }
-
-  if (loadFailed) {
-    return (
-      <div className="flex h-64 flex-col items-center justify-center gap-3">
-        <p className="text-muted-foreground">{t('history.loadFailed')}</p>
-        <Button variant="outline" onClick={() => setReloadVersion((value) => value + 1)}>
-          {t('history.retry')}
-        </Button>
-      </div>
-    )
-  }
-
   return (
-    <div className="mx-auto max-w-[1040px] px-8 py-7">
+    <div className="mx-auto max-w-[1040px] px-4 py-7 md:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-[26px] font-bold tracking-tight">{t('history.title')}</h1>
         {(totalAll > 0 || searchQuery) && (
@@ -235,8 +236,14 @@ export default function HistoryPage() {
               <Input
                 aria-label={t('history.searchPlaceholder')}
                 placeholder={t('history.searchPlaceholder')}
+                type="search"
                 className="h-9 pl-9"
                 value={searchQuery}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={(e) => {
+                  setSearchQuery(e.currentTarget.value)
+                  setComposing(false)
+                }}
                 maxLength={200}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -258,6 +265,7 @@ export default function HistoryPage() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={clearAll}
+                disabled={loading || loadFailed}
                 title={t('history.clearTitle')}
                 className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               >
@@ -268,7 +276,20 @@ export default function HistoryPage() {
         )}
       </div>
 
-      {items.length === 0 ? (
+      {loading ? (
+        <div role="status" className="flex h-64 items-center justify-center text-muted-foreground">
+          {t('history.loading')}
+        </div>
+      ) : loadFailed ? (
+        <div className="flex h-64 flex-col items-center justify-center gap-3">
+          <p role="alert" className="text-muted-foreground">
+            {t('history.loadFailed')}
+          </p>
+          <Button variant="outline" onClick={() => setReloadVersion((value) => value + 1)}>
+            {t('history.retry')}
+          </Button>
+        </div>
+      ) : items.length === 0 ? (
         <div className="mt-6 rounded-2xl border bg-card shadow-sm">
           <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
             <div className="mb-5 grid h-[72px] w-[72px] place-items-center rounded-[22px] bg-accent text-accent-foreground">
@@ -295,7 +316,7 @@ export default function HistoryPage() {
                     <HistoryRow
                       key={item.id}
                       item={item}
-                      selected={selectedId === item.id}
+                      selected={selected?.id === item.id}
                       time={formatTime(item.timestamp)}
                       formatNumber={formatNumber}
                       onSelect={setSelectedId}
@@ -321,15 +342,18 @@ export default function HistoryPage() {
             )}
           </div>
 
-          <DetailPane
-            item={selected}
-            formatNumber={formatNumber}
-            formatTime={formatTime}
-            dateLabel={selected ? formatDateGroup(selected.timestamp) : ''}
-            weekday={selected ? formatters.weekday.format(selected.timestamp) : ''}
-            onCopy={copyToClipboard}
-            onDelete={deleteItem}
-          />
+          {selected && (
+            <DetailPane
+              key={selected.id}
+              item={selected}
+              formatNumber={formatNumber}
+              formatTime={formatTime}
+              dateLabel={formatDateGroup(selected.timestamp)}
+              weekday={formatters.weekday.format(selected.timestamp)}
+              onCopy={copyToClipboard}
+              onDelete={deleteItem}
+            />
+          )}
         </div>
       )}
     </div>
@@ -350,6 +374,7 @@ const HistoryRow = React.memo(
   ({ item, selected, time, formatNumber, onSelect, onCopy, onDelete }: HistoryRowProps) => {
     const { t } = useTranslation()
     const seconds = toDurationSeconds(item.duration)
+    const chars = countCharacters(item.text)
 
     return (
       <div
@@ -365,7 +390,16 @@ const HistoryRow = React.memo(
           aria-pressed={selected}
           className="min-w-0 flex-1 cursor-pointer rounded-md py-3 text-left focus-visible:outline-ring"
         >
-          <span className="line-clamp-2 text-sm leading-relaxed wrap-anywhere">{item.text}</span>
+          <span
+            className={cn(
+              'text-sm leading-relaxed wrap-anywhere',
+              selected
+                ? 'vk-scroll block max-lg:select-text max-lg:max-h-[40vh] max-lg:overflow-y-auto max-lg:whitespace-pre-wrap lg:line-clamp-2'
+                : 'line-clamp-2',
+            )}
+          >
+            {item.text}
+          </span>
           <span className="tnum mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span>{time}</span>
             <span aria-hidden="true">·</span>
@@ -374,11 +408,21 @@ const HistoryRow = React.memo(
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              {formatNumber(countCharacters(item.text))} {t('home.charUnit')}
+              {formatNumber(chars)} {t('home.charUnit')}
             </span>
+            {selected && (
+              <span className="lg:hidden">
+                · {formatNumber(Math.round(chars / (seconds / 60)))} {t('history.detail.speed')}
+              </span>
+            )}
           </span>
         </button>
-        <div className="flex shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          className={cn(
+            'flex shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100',
+            selected && 'max-lg:self-start max-lg:pt-2 max-lg:opacity-100',
+          )}
+        >
           <Button
             variant="ghost"
             size="icon-sm"
@@ -405,7 +449,7 @@ const HistoryRow = React.memo(
 HistoryRow.displayName = 'HistoryRow'
 
 interface DetailPaneProps {
-  item: HistoryItem | null
+  item: HistoryItem
   formatNumber: (value: number) => string
   formatTime: (timestamp: number) => string
   dateLabel: string
@@ -424,25 +468,12 @@ function DetailPane({
   onDelete,
 }: DetailPaneProps) {
   const { t } = useTranslation()
-  if (!item) {
-    return (
-      <div className="sticky top-0 flex flex-col items-center justify-center rounded-2xl border bg-card px-6 py-14 text-center shadow-sm">
-        <div className="mb-4 grid h-[60px] w-[60px] place-items-center rounded-[20px] bg-accent text-accent-foreground">
-          <Mic className="h-7 w-7" />
-        </div>
-        <p className="max-w-[220px] text-sm leading-relaxed text-muted-foreground">
-          {t('history.detailPlaceholder')}
-        </p>
-      </div>
-    )
-  }
-
   const seconds = toDurationSeconds(item.duration)
   const chars = countCharacters(item.text)
   const cpm = Math.round(chars / (seconds / 60))
 
   return (
-    <div className="sticky top-0 flex max-h-[600px] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
+    <div className="sticky top-0 hidden max-h-[min(600px,calc(100vh-104px))] flex-col lg:flex overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex items-center justify-between border-b px-5 py-3.5 text-sm">
         <span className="text-muted-foreground">
           {dateLabel} · {weekday}

@@ -323,6 +323,15 @@ export class HistoryManager {
     }
   }
 
+  getLatestText(): string | undefined {
+    this.requireAvailable()
+    if (!this.db) return this.getLegacyPage({ query: '', sort: 'newest' }).items[0]?.text
+    const row = this.db
+      .prepare('SELECT text FROM history_items ORDER BY timestamp_ms DESC, sequence DESC LIMIT 1')
+      .get()
+    return row?.text as string | undefined
+  }
+
   getPage(request: HistoryPageRequest): HistoryPageResult {
     validateRequest(request)
     this.requireAvailable()

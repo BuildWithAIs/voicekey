@@ -41,6 +41,20 @@ describe('HistoryManager migration and paging', () => {
     return file
   }
 
+  it('reads the latest saved text without changing totals or retaining deleted text', () => {
+    const manager = openManager()
+    expect(manager.getLatestText()).toBeUndefined()
+    manager.add({ text: 'first' })
+    const last = manager.add({ text: '第二条\nsecond' })
+    const before = manager.getSummary()
+    expect(manager.getLatestText()).toBe(last.text)
+    expect(manager.getSummary()).toEqual(before)
+    manager.delete(last.id)
+    expect(manager.getLatestText()).toBe('first')
+    manager.clear()
+    expect(manager.getLatestText()).toBeUndefined()
+  })
+
   it('imports valid records once, keeps order across pages, and preserves search and summary', () => {
     const items: HistoryItem[] = Array.from({ length: 120 }, (_, index) => ({
       id: `old-${index}`,
@@ -216,6 +230,7 @@ describe('HistoryManager migration and paging', () => {
     expect(manager.storageMode()).toBe('legacy')
     expect(manager.getPage({ query: 'FALLBACK', sort: 'newest' }).items[0].id).toBe('one')
     manager.add({ text: 'new fallback' })
+    expect(manager.getLatestText()).toBe('new fallback')
     expect(manager.getPage({ query: '', sort: 'newest' }).total).toBe(2)
     expect(manager.getSummary().days).toHaveLength(2)
     expect(manager.getSummary().days.every((day) => day.sessions === 1)).toBe(true)

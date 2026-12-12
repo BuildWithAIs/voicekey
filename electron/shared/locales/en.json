@@ -313,12 +313,19 @@
       "missing": "Please set a hotkey",
       "conflict": "This hotkey is reserved by the system",
       "multiple": "Hotkey can only include one primary key",
-      "modifierOnly": "Hotkey must include a non-modifier key"
+      "modifierOnly": "Hotkey must include a non-modifier key",
+      "invalidPaste": "Use a modifier and a letter or number, or choose a function key.",
+      "pttConflict": "This combination would start recording. Change or clear the paste shortcut.",
+      "duplicate": "The two hotkeys cannot be the same"
     },
     "toast": {
       "invalid": "Invalid hotkey",
       "duplicateDesc": "The two hotkeys cannot be the same"
-    }
+    },
+    "pasteLastLabel": "Paste last dictation",
+    "pasteLastDescription": "Insert the latest text from History at the cursor. Release all keys to paste.",
+    "clear": "Clear shortcut",
+    "unavailable": "This shortcut is unavailable. Choose a different one in Settings or use the tray menu."
   },
   "history": {
     "title": "History",
@@ -370,7 +377,15 @@
     "errorFallback": "Something went wrong",
     "dismiss": "Dismiss",
     "translated": "Translated",
-    "loadingModel": "Loading model…"
+    "loadingModel": "Loading model…",
+    "noLastDictation": "No dictation in History yet.",
+    "noSpeech": "No speech detected. Check your microphone and try again.",
+    "pasteFailed": "Couldn’t insert text. Copy it from History.",
+    "injectionFailed": "Couldn’t insert text. Place your cursor in a text field and try Paste last dictation.",
+    "injectionLost": "Couldn’t insert or save the text. Check the input field and try again.",
+    "translationSaved": "Translation failed. The original is in History and was not inserted.",
+    "translationLost": "Translation failed. Couldn’t save the original in History.",
+    "refinementSkipped": "Cleanup failed. Inserted the original text."
   },
   "tray": {
     "settings": "Settings",
@@ -394,7 +409,8 @@
     "modelManagementBusy": "A model operation is in progress. Finish or cancel it before recording.",
     "audioSequence": "Audio data was interrupted. Please record again.",
     "asrOverloaded": "Realtime recognition cannot keep up and was stopped. Close demanding apps or select classic recognition.",
-    "asrMemory": "Recognition reached its memory budget and was stopped. Try a shorter recording or a smaller model."
+    "asrMemory": "Recognition reached its memory budget and was stopped. Try a shorter recording or a smaller model.",
+    "accessibilityRequired": "Allow Voice Key in System Settings → Privacy & Security → Accessibility."
   },
   "notification": {
     "errorTitle": "Error",

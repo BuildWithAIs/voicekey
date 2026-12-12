@@ -467,6 +467,7 @@ export function getDefaultHotkeys(platform?: string) {
   const isMac = (platform ?? (typeof process !== 'undefined' ? process.platform : '')) === 'darwin'
   return {
     PTT: isMac ? 'Alt' : 'Control+Shift+Space',
+    PASTE_LAST: isMac ? 'Command+Control+V' : 'Alt+Shift+Z',
     SETTINGS: isMac ? 'Command+Shift+,' : 'Control+Shift+,',
     TRANSLATE: isMac ? 'Command+Shift+T' : 'Control+Shift+T',
   } as const

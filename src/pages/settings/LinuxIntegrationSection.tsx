@@ -51,6 +51,7 @@ export function LinuxIntegrationSection({
     return () => clearTimeout(timer)
   }, [
     config.hotkey.pttKey,
+    config.hotkey.pasteLastKey,
     config.hotkey.toggleSettings,
     config.hotkey.translateKey,
     config.translation.enabled,

@@ -2,6 +2,7 @@ import { app, Menu, nativeImage, Tray } from 'electron'
 import path from 'node:path'
 import { getVitePublic } from '../env'
 import { t } from '../i18n'
+import { pasteLastDictation } from '../hotkey/paste-last'
 import { createSettingsWindow, updateSettingsWindowTitle } from '../window'
 
 let tray: Tray | null = null
@@ -11,6 +12,8 @@ function refreshTray(): void {
   tray.setToolTip(t('tray.tooltip'))
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      { label: t('hotkey.pasteLastLabel'), click: () => void pasteLastDictation() },
+      { type: 'separator' },
       { label: t('tray.settings'), click: () => createSettingsWindow() },
       { type: 'separator' },
       { label: t('tray.quit'), click: () => app.quit() },

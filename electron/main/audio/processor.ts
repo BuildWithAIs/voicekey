@@ -13,8 +13,8 @@ import { t } from '../i18n'
 import { showNotification } from '../notification'
 import type { TextRefiner } from '../refine'
 import { finishStreamingASRSession, pushStreamingAudioFrame } from '../streaming-asr-manager'
-import { textInjector } from '../text-injector'
-import { hideOverlay, showOverlay, updateOverlay } from '../window/overlay'
+import { AccessibilityError, textInjector } from '../text-injector'
+import { hideOverlay, showErrorAndHide, showOverlay, updateOverlay } from '../window/overlay'
 import { convertToWAV } from './converter'
 import {
   clearSession,
@@ -138,18 +138,22 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
   if (rawText.trim().length === 0) {
     console.warn('[Audio:Processor] Final transcript is empty, skipping refine/history/injection')
     updateSession({ transcription: '', status: 'completed' })
-    hideOverlay()
+    // A brief tap of a modifier-only shortcut is often unrelated to dictation.
+    if ((getCurrentSession()?.duration ?? 0) < 500) hideOverlay()
+    else showErrorAndHide(t('hud.noSpeech'), 2500)
     await clearSession(sessionId)
     return
   }
 
   let finalText = rawText
+  let fallback: 'translation' | 'refinement' | undefined
   const refineService = deps.getRefineService?.() ?? null
   if (refineService?.isEnabled()) {
+    const translating = refineService.isDictationTranslationEnabled()
+    fallback = translating ? 'translation' : 'refinement'
     if (refineService.hasValidConfig()) {
       if (!isSessionUsable(sessionId)) return
       try {
-        const translating = refineService.isDictationTranslationEnabled()
         updateOverlay({
           status: 'processing',
           processingStage: translating ? 'translating' : 'refining',
@@ -159,11 +163,12 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
         const refined = await refineService.refineText(rawText)
         if (refined.trim().length > 0) {
           finalText = refined
+          fallback = undefined
         } else {
           console.warn('[Audio:Processor] Refinement returned empty text, using raw transcription')
         }
-      } catch (error) {
-        console.error('[Audio:Processor] Text processing failed, using raw transcription:', error)
+      } catch {
+        console.warn('[Audio:Processor] Text processing failed, keeping the original')
       }
     } else {
       console.warn('[Audio:Processor] Text processing enabled but config is incomplete, skipped')
@@ -181,8 +186,10 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
 
   updateSession({ transcription: finalText, status: 'completed' })
 
+  let saved = false
   try {
     historyManager.add({ text: finalText, duration: getCurrentSession()?.duration })
+    saved = true
   } catch (error) {
     console.error(
       '[Audio:Processor] Failed to save history:',
@@ -196,13 +203,31 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
 
   if (!isSessionUsable(sessionId)) return
 
+  // Never substitute source text in a field where the user requested a translation.
+  if (fallback === 'translation') {
+    showErrorAndHide(t(saved ? 'hud.translationSaved' : 'hud.translationLost'))
+    await clearSession(sessionId)
+    return
+  }
+
   // Electron's non-focusable HUD can retain the Wayland keyboard surface on some
   // Hyprland versions. Hide it before synthetic paste so the target app gets input.
   hideOverlay()
-  await textInjector.injectText(finalText)
-
-  if (!isSessionUsable(sessionId)) return
-  showOverlay({ status: 'success', transcript: finalText })
+  try {
+    await textInjector.injectText(finalText)
+    if (!isSessionUsable(sessionId)) return
+    if (fallback === 'refinement') showErrorAndHide(t('hud.refinementSkipped'), 2500)
+    else showOverlay({ status: 'success', transcript: finalText })
+  } catch (error) {
+    if (!isSessionUsable(sessionId)) return
+    const message =
+      error instanceof AccessibilityError
+        ? 'errors.accessibilityRequired'
+        : saved
+          ? 'hud.injectionFailed'
+          : 'hud.injectionLost'
+    showErrorAndHide(t(message))
+  }
   await clearSession(sessionId)
 }
 

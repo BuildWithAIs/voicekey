@@ -313,12 +313,19 @@
       "missing": "请设置快捷键",
       "conflict": "该快捷键被系统占用",
       "multiple": "快捷键只能包含一个主键",
-      "modifierOnly": "快捷键需要包含一个非修饰键"
+      "modifierOnly": "快捷键需要包含一个非修饰键",
+      "invalidPaste": "请使用修饰键搭配字母或数字，或选择一个功能键。",
+      "pttConflict": "这个组合会触发录音。请更换或清除重新输入的快捷键。",
+      "duplicate": "两个快捷键不能相同"
     },
     "toast": {
       "invalid": "快捷键无效",
       "duplicateDesc": "两个快捷键不能相同"
-    }
+    },
+    "pasteLastLabel": "重新输入上次听写",
+    "pasteLastDescription": "松开所有按键，将历史记录中最新一条文字输入到光标处。",
+    "clear": "清除快捷键",
+    "unavailable": "快捷键不可用。请在设置中换一个组合，或从托盘菜单重新输入。"
   },
   "history": {
     "title": "历史记录",
@@ -370,7 +377,15 @@
     "errorFallback": "发生错误",
     "dismiss": "关闭",
     "translated": "已翻译",
-    "loadingModel": "正在加载模型…"
+    "loadingModel": "正在加载模型…",
+    "noLastDictation": "历史记录里还没有听写内容。",
+    "noSpeech": "没有识别到语音，请检查麦克风后再试。",
+    "pasteFailed": "未能输入，请从历史记录复制文字。",
+    "injectionFailed": "未能输入。请点进输入框，再用「重新输入上次听写」。",
+    "injectionLost": "输入和保存都失败了，请检查输入框后重新听写。",
+    "translationSaved": "翻译失败，原文已存入历史记录，未写入输入框。",
+    "translationLost": "翻译失败，原文也未能存入历史记录。",
+    "refinementSkipped": "润色失败，已输入原文。"
   },
   "tray": {
     "settings": "设置",
@@ -394,7 +409,8 @@
     "modelManagementBusy": "正在管理模型，请完成或取消后再录音。",
     "audioSequence": "录音数据不完整，请重新录音。",
     "asrOverloaded": "实时识别跟不上录音速度，已停止。请关闭其他高负载程序，或改用标准识别。",
-    "asrMemory": "识别内存占用达到保护上限，已停止计算。请缩短录音或使用较小的模型。"
+    "asrMemory": "识别内存占用达到保护上限，已停止计算。请缩短录音或使用较小的模型。",
+    "accessibilityRequired": "请在系统设置 → 隐私与安全性 → 辅助功能中允许 Voice Key 输入文字。"
   },
   "notification": {
     "errorTitle": "错误",

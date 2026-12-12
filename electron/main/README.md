@@ -16,7 +16,7 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 - `env.ts` - 开发/生产环境资源路径解析。
 - `config-manager.ts` - 基于 `electron-store` 的配置持久化，含旧版润色 Base URL 配置到 OpenAI/Anthropic/DeepSeek/OpenRouter/custom-compatible 的迁移与润色输出英文开关迁移；独立保存润色和语音输入翻译开关，并判断是否需要语音后处理。各 Provider（含 Anthropic）独立保存 API Key，普通配置读取只返回占位符，设置窗口可通过受限 IPC 按需读取原文；无法读取的旧版 `enc:` 密文不会作为有效 Key 使用。
 - `logger.ts` - `electron-log` 初始化与日志保留策略。
-- `history-manager.ts` - 使用 `node:sqlite` 保存听写历史，首次启动事务迁移旧 JSON，后续启动补导入旧版本新增记录；提供游标分页、搜索和含每日次数的首页汇总，迁移失败时暂用可读的旧 JSON。所有存储路径永久保留历史，仅主动删除/清空时移除记录。
+- `history-manager.ts` - 使用 `node:sqlite` 保存听写历史，首次启动事务迁移旧 JSON，后续启动补导入旧版本新增记录；提供最新一条成稿的只读查询、游标分页、搜索和含每日次数的首页汇总，迁移失败时暂用可读的旧 JSON。所有存储路径永久保留历史，仅主动删除/清空时移除记录。
 - `history-manager.test.ts` - 覆盖旧数据迁移、重复启动、分页顺序、搜索、统计、删除与损坏数据。
 - `hotkey-manager.ts` - Electron `globalShortcut` 管理。
 - `iohook-manager.ts` - Windows、macOS 与 Linux X11 的 `uiohook-napi` 键盘监听；原生模块按需加载，Hyprland Wayland 不初始化该后端；提供严格命中与忽略额外按键的持续按住检测。
@@ -42,9 +42,10 @@ Electron 主进程目录，负责窗口管理、IPC、录音编排、ASR/润色�
 - `refine/` - 文本润色模块，使用 OpenAI-compatible Chat Completions 或 Anthropic Messages 做后处理、动态 prompt 组装、远程术语表缓存刷新与连接校验。
 - `translation/` - 文本翻译模块，通过快捷键复制选中文本 → LLM API 翻译 → 粘贴替换，复用润色 API 配置。
 - `text-injector.ts` - 跨平台文本注入入口；Windows/macOS/Linux X11 按需加载 `@nut-tree-fork/libnut-*`，Omarchy/Hyprland 使用短暂存活的 `wl-copy --sensitive` 剪贴板与 `wtype` Wayland 虚拟键盘以保证多语言和多行文本保真，并避开 Electron Wayland 剪贴板所有权及输入法虚拟键盘导致的 Hyprland 按键名解析失败。
+- `text-injector.test.ts` - 覆盖 macOS 辅助功能授权、写入失败、跨平台换行和剪贴板变更期间的恢复行为。
 - `updater-manager.ts` - GitHub Releases 更新检查、发布链接校验与固定仓库主页跳转。
 - `audio/` - 录音会话与分段转写流水线。
-- `hotkey/` - 快捷键解析与 PTT 行为绑定。
+- `hotkey/` - 快捷键解析、按住说话、翻译和重新输入上次听写。
 - `tray/` - 托盘菜单与本地化刷新。
 - `window/` - 后台窗口、设置窗口与 HUD 管理。
 - `notification/` - 系统通知封装。

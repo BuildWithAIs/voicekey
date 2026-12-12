@@ -59,7 +59,7 @@ vi.mock('electron-store', () => ({
   },
 }))
 
-import { LLM_PROVIDERS, STORED_SECRET_PLACEHOLDER } from '../shared/constants'
+import { DEFAULT_HOTKEYS, LLM_PROVIDERS, STORED_SECRET_PLACEHOLDER } from '../shared/constants'
 import type { ASRConfig } from '../shared/types'
 import { ConfigManager } from './config-manager'
 
@@ -69,6 +69,59 @@ function createManager(initialData: Record<string, unknown>): ConfigManager {
   mocks.initialData = initialData
   return new ConfigManager()
 }
+
+describe('Paste last dictation shortcut', () => {
+  it('migrates an older profile and respects a cleared binding', () => {
+    const manager = createManager({ hotkey: { pttKey: 'F2', toggleSettings: 'F4' } })
+    expect(manager.getHotkeyConfig()).toMatchObject({
+      pttKey: 'F2',
+      toggleSettings: 'F4',
+      pasteLastKey: DEFAULT_HOTKEYS.PASTE_LAST,
+    })
+    manager.setHotkeyConfig({ pasteLastKey: '' })
+    expect(manager.getHotkeyConfig().pasteLastKey).toBe('')
+  })
+
+  it('leaves a conflicting existing shortcut in control', () => {
+    const manager = createManager({ hotkey: { toggleSettings: DEFAULT_HOTKEYS.PASTE_LAST } })
+    expect(manager.getHotkeyConfig().pasteLastKey).toBe('')
+    expect(manager.getHotkeyConfig().toggleSettings).toBe(DEFAULT_HOTKEYS.PASTE_LAST)
+  })
+
+  it.each([
+    'A',
+    'Shift+A',
+    'Control+V',
+    'Command+V',
+    'Alt+Shift',
+    'Alt+Alt+X',
+    'F1+F2',
+    'Control+F25',
+  ])('rejects unsafe global binding %s before saving', (pasteLastKey) => {
+    const manager = createManager({})
+    expect(() => manager.setHotkeyConfig({ pasteLastKey })).toThrow()
+    expect(manager.getHotkeyConfig().pasteLastKey).toBe(DEFAULT_HOTKEYS.PASTE_LAST)
+  })
+
+  it('rejects recording subsets and reordered duplicates', () => {
+    const manager = createManager({})
+    expect(() =>
+      manager.setHotkeyConfig({ pttKey: 'Alt', pasteLastKey: 'Control+Alt+K' }),
+    ).toThrow()
+    expect(() =>
+      manager.setHotkeyConfig({ pttKey: 'Control+V', pasteLastKey: 'Command+Control+V' }),
+    ).toThrow()
+    expect(() =>
+      manager.setHotkeyConfig({
+        pttKey: 'F2',
+        translateKey: 'Shift+Alt+Z',
+        pasteLastKey: 'Alt+Shift+Z',
+      }),
+    ).toThrow()
+    manager.setHotkeyConfig({ pttKey: 'Alt', pasteLastKey: 'F6' })
+    expect(manager.getHotkeyConfig().pasteLastKey).toBe('F6')
+  })
+})
 
 describe('ConfigManager dictation processing flags', () => {
   it('treats refinement and dictation translation as independent triggers', () => {

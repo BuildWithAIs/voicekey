@@ -4,6 +4,7 @@ import { defaultLLMRefineConfig, normalizeLLMRefineConfig } from '@electron/shar
 import type { AppConfig } from '@electron/shared/types'
 import {
   applyPersistedSecretState,
+  getAsrPatch,
   getRefineConnectionFingerprint,
   invalidateRefineConnection,
   isRefineConfigComplete,
@@ -31,7 +32,12 @@ function createConfig(llmKey: string): AppConfig {
         apiKey: llmKey,
       },
     },
-    hotkey: { pttKey: 'F2', toggleSettings: 'CommandOrControl+,', translateKey: 'F4' },
+    hotkey: {
+      pttKey: 'F2',
+      toggleSettings: 'CommandOrControl+,',
+      translateKey: 'F4',
+      pasteLastKey: 'F6',
+    },
     translation: { enabled: false, targetLanguage: 'en' },
   }
 }
@@ -58,6 +64,20 @@ function createOpenRouterConfig(options?: {
 }
 
 describe('existing ASR mode selection', () => {
+  it('keeps microphone and gain edits independent of a model enabled in the background', () => {
+    const saved = normalizeRendererConfig(createConfig('')).asr
+    const edits = { microphoneDeviceId: 'mic', microphoneDeviceLabel: 'USB', lowVolumeMode: false }
+    expect(getAsrPatch({ ...saved, ...edits }, saved)).toEqual(edits)
+    expect(getAsrPatch(saved, saved)).toBeUndefined()
+  })
+
+  it('saves an explicit recognition choice without overwriting audio settings', () => {
+    expect(getAsrPatch({ classicModel: 'qwen3-asr' }, {})).toEqual({
+      classicModel: 'qwen3-asr',
+      streamingEnabled: false,
+    })
+  })
+
   it.each([true, false])('preserves streamingEnabled=%s from saved config', (selected) => {
     const saved = createConfig('')
     saved.asr.streamingEnabled = selected

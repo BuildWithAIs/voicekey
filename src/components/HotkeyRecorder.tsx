@@ -18,6 +18,8 @@ interface HotkeyRecorderProps {
   value: string
   onChange: (value: string) => void
   label: string
+  description?: string
+  clearable?: boolean
   disabled?: boolean
   hasError?: boolean
   errorMessage?: string
@@ -28,6 +30,8 @@ export function HotkeyRecorder({
   value,
   onChange,
   label,
+  description,
+  clearable = false,
   disabled = false,
   hasError = false,
   errorMessage,
@@ -135,6 +139,9 @@ export function HotkeyRecorder({
     <div ref={recorderRef} className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-[1_1_230px]">
         <div className="text-sm font-medium">{label}</div>
+        {description && !hasError && (
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+        )}
         {hasError && (
           <p role="alert" className="mt-1 text-xs text-destructive">
             {errorMessage}
@@ -142,6 +149,18 @@ export function HotkeyRecorder({
         )}
       </div>
       <div className="ml-auto flex max-w-full items-center gap-3">
+        {isRecording && clearable && value && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              resetRecording()
+              onChange('')
+            }}
+          >
+            {t('hotkey.clear')}
+          </Button>
+        )}
         <button
           type="button"
           onClick={startRecording}

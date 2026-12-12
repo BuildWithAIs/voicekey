@@ -65,6 +65,10 @@ export class IOHookManager extends EventEmitter {
     }
   }
 
+  hasPressedKeys(): boolean {
+    return this.pressedKeys.size > 0
+  }
+
   isPressed(modifiers: string[], key: number, exact = true): boolean {
     if (!this.pressedKeys.has(key)) return false
     if (modifiers.some((mod) => !this.hasModifier(mod))) return false

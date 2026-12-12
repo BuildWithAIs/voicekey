@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   clipboardHtml: '',
   pastedText: '',
   selectedText: '你好',
+  copyDelay: 0,
 }))
 
 vi.mock('electron', () => ({
+  systemPreferences: { isTrustedAccessibilityClient: () => true },
   ClipboardItem: class {
     constructor(readonly data: Record<string, Blob>) {}
   },
@@ -23,12 +25,13 @@ vi.mock('electron', () => ({
       {
         types: ['text/plain', 'text/html'],
         getType: async (type: string) =>
-          new Blob([type === 'text/plain' ? mocks.clipboardText : '<b>original</b>']),
+          new Blob([type === 'text/plain' ? mocks.clipboardText : mocks.clipboardHtml]),
       },
     ],
     readText: async () => mocks.clipboardText,
     writeText: async (text: string) => {
       mocks.clipboardText = text
+      mocks.clipboardHtml = ''
     },
     write: async ([item]: { data: Record<string, Blob> }[]) => {
       mocks.clipboardText = await item.data['text/plain'].text()
@@ -36,6 +39,7 @@ vi.mock('electron', () => ({
     },
     clear: () => {
       mocks.clipboardText = ''
+      mocks.clipboardHtml = ''
     },
   },
 }))
@@ -51,19 +55,38 @@ vi.mock('../platform/hyprland-integration', () => ({
 }))
 vi.mock('../platform/native-keyboard', () => ({
   sendNativeClipboardShortcut: async (action: 'copy' | 'paste') => {
-    if (action === 'copy') mocks.clipboardText = mocks.selectedText
-    else mocks.pastedText = mocks.clipboardText
+    if (action === 'paste') {
+      mocks.pastedText = mocks.clipboardText
+      return
+    }
+    const copy = () => {
+      mocks.clipboardText = mocks.selectedText
+    }
+    if (mocks.copyDelay) setTimeout(copy, mocks.copyDelay)
+    else copy()
   },
 }))
+
+function makeTranslator() {
+  return new Translator({
+    getRefineConfig: () =>
+      normalizeLLMRefineConfig({
+        provider: 'deepseek',
+        deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
+      }),
+    getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
+  })
+}
 
 describe('selected-text translation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     mocks.clipboardText = 'original clipboard'
-    mocks.clipboardHtml = ''
+    mocks.clipboardHtml = '<b>original</b>'
     mocks.pastedText = ''
     mocks.selectedText = '你好'
+    mocks.copyDelay = 0
   })
 
   afterEach(() => {
@@ -89,17 +112,80 @@ describe('selected-text translation', () => {
       },
     ])
     const write = vi.spyOn(clipboard, 'writeText')
-    const translator = new Translator({
-      getRefineConfig: () =>
-        normalizeLLMRefineConfig({
-          provider: 'deepseek',
-          deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
-        }),
-      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
-    })
-    await translator.translate()
+    const pending = makeTranslator().translate()
+    await vi.runAllTimersAsync()
+    await pending
     expect(write).not.toHaveBeenCalled()
     expect(mocks.clipboardText).toBe('original clipboard')
+  })
+
+  it.each(['success', 'failure', 'cancel', 'changed selection'] as const)(
+    'keeps the clipboard usable during the request and preserves new rich content on %s',
+    async (outcome) => {
+      vi.spyOn(axios, 'post').mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        if (outcome === 'failure') throw new Error('offline')
+        return { data: { choices: [{ message: { content: 'Result' } }] } }
+      })
+      const translator = makeTranslator()
+      const pending = translator.translate()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(mocks.clipboardText).toBe('original clipboard')
+      expect(mocks.clipboardHtml).toBe('<b>original</b>')
+      mocks.clipboardText = 'new copy'
+      mocks.clipboardHtml = '<i>new copy</i>'
+      if (outcome === 'cancel') translator.cancel()
+      if (outcome === 'changed selection') mocks.selectedText = 'different selection'
+      await vi.runAllTimersAsync()
+      await pending
+      expect(mocks.clipboardText).toBe('new copy')
+      expect(mocks.clipboardHtml).toBe('<i>new copy</i>')
+      expect(mocks.pastedText).toBe(outcome === 'success' ? 'Result' : '')
+      expect(translator.isTranslating).toBe(false)
+    },
+  )
+
+  it.each([180, 260, 410, 520, 640, 750])(
+    'does not paste or overwrite an intervening copy at %i ms',
+    async (ms) => {
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({
+        data: { choices: [{ message: { content: 'Result' } }] },
+      })
+      const pending = makeTranslator().translate()
+      await vi.advanceTimersByTimeAsync(ms)
+      await clipboard.writeText('unrelated copy')
+      await vi.runAllTimersAsync()
+      await pending
+      expect(mocks.clipboardText).toBe('unrelated copy')
+      expect(mocks.pastedText).toBe(ms > 690 ? 'Result' : '')
+      if (ms < 380) expect(post).not.toHaveBeenCalled()
+    },
+  )
+
+  it('accepts line endings normalized by the receiving application', async () => {
+    mocks.selectedText = '第一行\r\n第二行'
+    vi.spyOn(axios, 'post').mockImplementation(async () => {
+      mocks.selectedText = '第一行\n第二行'
+      return { data: { choices: [{ message: { content: 'First\nSecond' } }] } }
+    })
+    const pending = makeTranslator().translate()
+    await vi.runAllTimersAsync()
+    await pending
+    expect(mocks.pastedText).toBe('First\nSecond')
+    expect(mocks.clipboardText).toBe('original clipboard')
+  })
+
+  it('rejects a second copy after a delayed application response', async () => {
+    mocks.copyDelay = 30
+    const post = vi.spyOn(axios, 'post').mockRejectedValue(new Error('unexpected request'))
+    const pending = makeTranslator().translate()
+    await vi.advanceTimersByTimeAsync(310)
+    expect(mocks.clipboardText).toBe('你好')
+    await clipboard.writeText('new copy')
+    await vi.runAllTimersAsync()
+    await pending
+    expect(post).not.toHaveBeenCalled()
+    expect(mocks.clipboardText).toBe('new copy')
   })
 
   it.each(['anthropic', 'openrouter', 'deepseek'] as const)(
@@ -164,14 +250,7 @@ describe('selected-text translation', () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({
       data: { choices: [{ message: { content: 'Result' } }] },
     })
-    const translator = new Translator({
-      getRefineConfig: () =>
-        normalizeLLMRefineConfig({
-          provider: 'deepseek',
-          deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
-        }),
-      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
-    })
+    const translator = makeTranslator()
     const pending = translator.translate()
     await vi.advanceTimersByTimeAsync(ms)
     translator.cancel()
@@ -215,14 +294,7 @@ describe('selected-text translation', () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({
       data: { choices: [{ message: { content: 'Translated text only' } }] },
     })
-    const translator = new Translator({
-      getRefineConfig: () =>
-        normalizeLLMRefineConfig({
-          provider: 'deepseek',
-          deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
-        }),
-      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
-    })
+    const translator = makeTranslator()
 
     const translation = translator.translate()
     await vi.runAllTimersAsync()

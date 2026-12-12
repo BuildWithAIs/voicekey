@@ -526,6 +526,32 @@ export function AsrSection({
     models.streaming.deleting
   const asrHealthReady = Boolean(models[activeModelKey].status?.ready)
 
+  // A first download can finish while another page is open. Sync just the mode
+  // saved by main, leaving pending microphone and gain edits untouched.
+  const firstModelReady =
+    activeModelKey === 'classic' &&
+    models.classic.status?.ready === false &&
+    (qwen3Ready || models.streaming.status?.ready)
+  useEffect(() => {
+    if (isConfigLoading || anyBusy || !firstModelReady) return
+    let active = true
+    void window.electronAPI
+      .getConfig()
+      .then(({ asr: { streamingEnabled, classicModel } }) => {
+        if (!active || (!streamingEnabled && classicModel !== 'qwen3-asr')) return
+        const syncMode = (prev: AppConfig) => ({
+          ...prev,
+          asr: { ...prev.asr, streamingEnabled, classicModel },
+        })
+        setConfig(syncMode)
+        commitOriginalConfig((prev) => (prev ? syncMode(prev) : prev))
+      })
+      .catch((error) => console.error('Failed to refresh the active ASR model:', error))
+    return () => {
+      active = false
+    }
+  }, [anyBusy, commitOriginalConfig, firstModelReady, isConfigLoading, setConfig])
+
   return (
     <>
       <SectionCard

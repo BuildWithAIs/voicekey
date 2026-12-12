@@ -20,7 +20,7 @@ import {
   resolveXdgConfigHome,
 } from './linux-environment'
 
-type HyprlandAction = 'ptt-start' | 'ptt-stop' | 'open-settings' | 'translate'
+type HyprlandAction = 'ptt-start' | 'ptt-stop' | 'open-settings' | 'translate' | 'paste-last'
 
 export type HyprlandActionHandlers = Partial<Record<HyprlandAction, () => void>>
 
@@ -79,6 +79,7 @@ function isKnownAction(value: string): value is HyprlandAction {
   return (
     value === 'ptt-start' ||
     value === 'ptt-stop' ||
+    value === 'paste-last' ||
     value === 'open-settings' ||
     value === 'translate'
   )
@@ -494,6 +495,7 @@ export class HyprlandIntegration {
     )
 
     const requested = [hotkeys.pttKey, hotkeys.toggleSettings]
+    if (hotkeys.pasteLastKey) requested.push(hotkeys.pasteLastKey)
     if (translationEnabled && hotkeys.translateKey) requested.push(hotkeys.translateKey)
 
     const conflicts = new Set<string>()

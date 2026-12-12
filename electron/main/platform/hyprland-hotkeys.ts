@@ -141,6 +141,16 @@ export function buildHyprlandManagedBlock(
     renderBinding(hotkeys.toggleSettings, 'voice-key:open-settings', 'Voice Key settings'),
   ]
 
+  if (hotkeys.pasteLastKey) {
+    lines.push(
+      renderBinding(
+        hotkeys.pasteLastKey,
+        'voice-key:paste-last',
+        'Voice Key paste last dictation',
+        ['release = true'],
+      ),
+    )
+  }
   if (translationEnabled && hotkeys.translateKey) {
     lines.push(
       renderBinding(hotkeys.translateKey, 'voice-key:translate', 'Voice Key translate selection'),

@@ -14,6 +14,7 @@ import { getWlCopyTextArgs, getWtypeClipboardShortcutArgs } from './hyprland-int
 
 const hotkeys: HotkeyConfig = {
   pttKey: 'Control+Shift+Space',
+  pasteLastKey: 'Alt+Shift+Z',
   toggleSettings: 'Control+Shift+,',
   translateKey: 'Control+Shift+T',
 }
@@ -50,6 +51,15 @@ describe('managed Hyprland config block', () => {
 
   it('omits the translation binding when translation is disabled', () => {
     expect(buildHyprlandManagedBlock(hotkeys, false)).not.toContain('voice-key:translate')
+  })
+
+  it('binds the independent paste action on release unless cleared', () => {
+    expect(buildHyprlandManagedBlock(hotkeys, false)).toMatch(
+      /ALT \+ SHIFT \+ Z.*voice-key:paste-last.*release = true/,
+    )
+    expect(buildHyprlandManagedBlock({ ...hotkeys, pasteLastKey: '' }, true)).not.toContain(
+      'voice-key:paste-last',
+    )
   })
 
   it('replaces only the marked block and preserves user bindings', () => {

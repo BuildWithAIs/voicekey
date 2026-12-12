@@ -104,12 +104,21 @@ Download the latest build from
 ### First run
 
 1. Open **Settings** and select a microphone.
-2. Download and select a local recognition model in **Voice input**.
+2. Download a local recognition model in **Voice input**. The first model activates automatically.
 3. Optionally configure an LLM provider for transcript cleanup and translation.
 4. Focus any text field, hold the push-to-talk hotkey, speak, and release to insert the result.
 
 The default push-to-talk shortcut is `Control+Shift+Space` on Windows and Linux, and `Option`
 (`Alt`) on macOS. All shortcuts can be changed in Settings.
+
+If text missed the intended field, click inside it and use **Paste last dictation** from the
+tray or menu bar. Press and release `Control+Command+V` on macOS or `Alt+Shift+Z` on Windows
+and Linux to do the same thing. This inserts the latest entry in local History without another
+model request or a duplicate entry. Change or clear the binding in **Settings → Shortcuts**.
+For an existing Hyprland installation, update the managed bindings in Settings.
+
+If dictation translation fails, the original is saved to History and the field is left alone.
+If only cleanup fails, Voice Key inserts the original and shows a notice.
 
 ### Windows
 

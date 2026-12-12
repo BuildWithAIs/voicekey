@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TRANSLATION } from '@electron/shared/constants'
+import { pasteHotkeyIssue } from '@electron/shared/paste-hotkey'
 import type { LanguageSetting } from '@electron/shared/i18n'
 import { defaultLLMRefineConfig, normalizeLLMRefineConfig } from '@electron/shared/llm-config'
 import type { AppConfig, LLMRefineConfig, TranslationConfig } from '@electron/shared/types'
 import { validateHotkey } from '@/lib/hotkey-utils'
 import {
   applyPersistedSecretState,
+  getAsrPatch,
   isRefineConfigComplete,
   normalizeRendererConfig,
 } from '../settings-config'
@@ -24,25 +26,19 @@ const INITIAL_CONFIG: AppConfig = {
     classicModel: 'sensevoice',
   },
   llmRefine: defaultLLMRefineConfig,
-  hotkey: { pttKey: '', toggleSettings: '', translateKey: '' },
+  hotkey: { pttKey: '', pasteLastKey: '', toggleSettings: '', translateKey: '' },
   translation: { enabled: TRANSLATION.ENABLED, targetLanguage: TRANSLATION.TARGET_LANGUAGE },
 }
 
 const isAppDirty = (a: AppConfig['app'], b: AppConfig['app']) =>
   (a.autoLaunch ?? false) !== (b.autoLaunch ?? false)
 
-const isAsrDirty = (a: AppConfig['asr'], b: AppConfig['asr']) =>
-  (a.lowVolumeMode ?? false) !== (b.lowVolumeMode ?? false) ||
-  (a.streamingEnabled ?? false) !== (b.streamingEnabled ?? false) ||
-  (a.classicModel ?? 'sensevoice') !== (b.classicModel ?? 'sensevoice') ||
-  (a.microphoneDeviceId ?? '') !== (b.microphoneDeviceId ?? '') ||
-  (a.microphoneDeviceLabel ?? '') !== (b.microphoneDeviceLabel ?? '')
-
 export const isLlmRefineDirty = (a: LLMRefineConfig, b: LLMRefineConfig) =>
   JSON.stringify(normalizeLLMRefineConfig(a)) !== JSON.stringify(normalizeLLMRefineConfig(b))
 
 export const isHotkeyDirty = (a: AppConfig['hotkey'], b: AppConfig['hotkey']) =>
   a.pttKey !== b.pttKey ||
+  a.pasteLastKey !== b.pasteLastKey ||
   a.toggleSettings !== b.toggleSettings ||
   a.translateKey !== b.translateKey
 
@@ -52,7 +48,7 @@ const isTranslationDirty = (a: TranslationConfig, b: TranslationConfig) =>
 function hasPendingConfigChanges(current: AppConfig, original: AppConfig): boolean {
   return (
     isAppDirty(current.app, original.app) ||
-    isAsrDirty(current.asr, original.asr) ||
+    Boolean(getAsrPatch(current.asr, original.asr)) ||
     isLlmRefineDirty(current.llmRefine, original.llmRefine) ||
     isHotkeyDirty(current.hotkey, original.hotkey) ||
     isTranslationDirty(current.translation, original.translation)
@@ -128,7 +124,11 @@ export function useSettingsAutoSave(options: {
         validateHotkey(hotkey.translateKey, { allowModifierOnly: false }),
       ]
       const keys = [hotkey.pttKey, hotkey.toggleSettings, hotkey.translateKey]
-      if (validations.some((v) => !v.valid) || new Set(keys).size !== keys.length) {
+      if (
+        pasteHotkeyIssue(hotkey) ||
+        validations.some((v) => !v.valid) ||
+        new Set(keys).size !== keys.length
+      ) {
         return t('settings.result.hotkeyInvalid')
       }
       return null
@@ -181,7 +181,8 @@ export function useSettingsAutoSave(options: {
     if (isAppDirty(current.app, original.app)) {
       patch.app = { language: current.app.language, autoLaunch: current.app.autoLaunch ?? false }
     }
-    if (isAsrDirty(current.asr, original.asr)) patch.asr = current.asr
+    const asrPatch = getAsrPatch(current.asr, original.asr)
+    if (asrPatch) patch.asr = asrPatch
     if (refineDirty && !refineError) patch.llmRefine = normalizedRefine
     if (hotkeyDirty && !hotkeyError) patch.hotkey = current.hotkey
     if (isTranslationDirty(current.translation, original.translation)) {
@@ -198,7 +199,11 @@ export function useSettingsAutoSave(options: {
       await window.electronAPI.setConfig(patch)
       try {
         const persisted = normalizeRendererConfig(await window.electronAPI.getConfig())
-        commitOriginalConfig(persisted)
+        // ASR selection can also change in main. Until the model poll syncs both
+        // snapshots, acknowledging unrelated changes must not make it look edited.
+        commitOriginalConfig((prev) =>
+          prev ? { ...persisted, asr: { ...prev.asr, ...patch.asr } } : persisted,
+        )
         setConfig((prev) => applyPersistedSecretState(prev, patch, persisted))
       } catch (reloadError) {
         console.error('Failed to refresh masked config after save:', reloadError)

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  paste: vi.fn(),
+  pasting: false,
+  register: vi.fn((_key: string, _callback: () => void) => true),
   translating: false,
   key: 'Command+Alt',
   session: null as { id: string; status: string } | null,
@@ -21,6 +24,7 @@ vi.mock('uiohook-napi', () => ({
     MetaRight: 3676,
     Space: 57,
     A: 30,
+    V: 47,
   },
   uIOhook: {
     on: (name: string, callback: (event: { type: number; keycode: number }) => void) =>
@@ -31,11 +35,18 @@ vi.mock('uiohook-napi', () => ({
 }))
 vi.mock('../config-manager', () => ({
   configManager: {
-    getHotkeyConfig: () => ({ pttKey: mocks.key }),
+    getHotkeyConfig: () => ({ pttKey: mocks.key, pasteLastKey: 'Command+Control+V' }),
     getTranslationConfig: () => ({ enabled: false }),
   },
 }))
-vi.mock('../hotkey-manager', () => ({ hotkeyManager: { register: vi.fn() } }))
+vi.mock('../hotkey-manager', () => ({ hotkeyManager: { register: mocks.register } }))
+vi.mock('../i18n', () => ({ t: (key: string) => key }))
+vi.mock('../notification', () => ({ showNotification: vi.fn() }))
+vi.mock('./paste-last', () => ({
+  isPastingLast: () => mocks.pasting,
+  canPasteLast: () => !mocks.pasting && !mocks.session && !mocks.translating,
+  pasteLastDictation: mocks.paste,
+}))
 vi.mock('../window', () => ({ createSettingsWindow: vi.fn() }))
 vi.mock('../translation/translator', () => ({
   translator: {
@@ -70,6 +81,7 @@ describe('native push-to-talk hold lifecycle', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     mocks.translating = false
+    mocks.pasting = false
     mocks.key = 'Command+Alt'
     mocks.session = null
     mocks.start.mockImplementation(() => {
@@ -83,6 +95,69 @@ describe('native push-to-talk hold lifecycle', () => {
     ioHookManager.removeAllListeners()
     ioHookManager.stop()
     vi.useRealTimers()
+  })
+
+  async function holdPasteShortcut() {
+    await registerGlobalHotkeys()
+    const trigger = mocks.register.mock.calls.find(([key]) => key === 'Command+Control+V')?.[1]
+    if (!trigger) throw new Error('Paste last shortcut was not registered')
+    down(3675)
+    down(29)
+    down(47)
+    trigger()
+    return trigger
+  }
+
+  it('pastes once after every key is released, even with auto-repeat', async () => {
+    const repeat = await holdPasteShortcut()
+    down(47)
+    repeat()
+    up(47)
+    up(3675)
+    expect(mocks.paste).not.toHaveBeenCalled()
+    up(29)
+    expect(mocks.paste).toHaveBeenCalledOnce()
+    expect(mocks.start).not.toHaveBeenCalled()
+  })
+
+  it('discards a busy chord even if processing ends while held', async () => {
+    mocks.session = { id: 'previous', status: 'processing' }
+    const repeat = await holdPasteShortcut()
+    mocks.session = null
+    repeat()
+    up(29)
+    up(3675)
+    up(47)
+    expect(mocks.paste).not.toHaveBeenCalled()
+  })
+
+  it('cancels pending paste if the user continues typing', async () => {
+    await holdPasteShortcut()
+    up(47)
+    down(30)
+    up(30)
+    up(29)
+    up(3675)
+    expect(mocks.paste).not.toHaveBeenCalled()
+  })
+
+  it('does not paste late when a modifier stays down for several seconds', async () => {
+    await holdPasteShortcut()
+    up(47)
+    await vi.advanceTimersByTimeAsync(3500)
+    up(29)
+    up(3675)
+    expect(mocks.paste).not.toHaveBeenCalled()
+  })
+
+  it('ignores recording presses while writing the previous dictation', async () => {
+    await registerGlobalHotkeys()
+    mocks.pasting = true
+    down(3675)
+    down(56)
+    mocks.pasting = false
+    up(56)
+    expect(mocks.start).not.toHaveBeenCalled()
   })
 
   it('does not replace a selection translation HUD with a recording on key repeat', async () => {

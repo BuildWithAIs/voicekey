@@ -6,6 +6,9 @@ import { handleStartRecording, handleStopRecording, getCurrentSession } from '..
 import { translator } from '../translation/translator'
 import { hyprlandIntegration } from '../platform/hyprland-integration'
 import { parseAccelerator } from './parser'
+import { canPasteLast, isPastingLast, pasteLastDictation } from './paste-last'
+import { t } from '../i18n'
+import { showNotification } from '../notification'
 
 type RegisterGlobalHotkeysOptions = {
   getWillProcessDictation?: () => boolean
@@ -28,7 +31,7 @@ export async function registerGlobalHotkeys(
     if (pttPressed) return
     pttPressed = true
     const session = getCurrentSession()
-    if (session?.status === 'recording' || translator.isTranslating) return
+    if (session?.status === 'recording' || translator.isTranslating || isPastingLast()) return
     // The pressed latch already suppresses repeat events. Delaying this edge
     // discards the beginning of short utterances before capture even starts.
     void handleStartRecording()
@@ -47,7 +50,7 @@ export async function registerGlobalHotkeys(
 
   const openSettings = () => createSettingsWindow()
   const translate = () => {
-    if (getCurrentSession()) return
+    if (getCurrentSession() || isPastingLast()) return
     console.log('[Hotkey] Translation hotkey triggered')
     void translator.translate()
   }
@@ -57,6 +60,7 @@ export async function registerGlobalHotkeys(
       'ptt-start': startPTT,
       'ptt-stop': stopPTT,
       'open-settings': openSettings,
+      ...(hotkeyConfig.pasteLastKey ? { 'paste-last': () => void pasteLastDictation() } : {}),
       ...(translationConfig.enabled ? { translate } : {}),
     })
     console.log('[Hotkey] Using Hyprland socket2 backend')
@@ -130,4 +134,34 @@ export async function registerGlobalHotkeys(
   if (translationConfig.enabled && hotkeyConfig.translateKey) {
     hotkeyManager.register(hotkeyConfig.translateKey, translate)
   }
+  if (hotkeyConfig.pasteLastKey && pttConfig) registerPasteLast(hotkeyConfig.pasteLastKey)
+}
+
+function registerPasteLast(accelerator: string): void {
+  // Electron consumes the shortcut, while the existing native hook tells us
+  // when modifiers are up. Never inject a synthetic paste into a held chord.
+  let pending = false
+  let requestedAt = 0
+  const registered = hotkeyManager.register(accelerator, () => {
+    if (pending) return
+    if (!ioHookManager.hasPressedKeys()) {
+      void pasteLastDictation()
+      return
+    }
+    pending = true
+    requestedAt = canPasteLast() ? Date.now() : 0
+  })
+  if (!registered) {
+    showNotification(t('hotkey.pasteLastLabel'), t('hotkey.unavailable'))
+    return
+  }
+  const key = parseAccelerator(accelerator, ioHookManager.getKeyMap())?.key
+  ioHookManager.on('keydown', (code: number) => {
+    if (pending && code !== key) requestedAt = 0
+  })
+  ioHookManager.on('keyup', () => {
+    if (!pending || ioHookManager.hasPressedKeys()) return
+    pending = false
+    if (requestedAt && Date.now() - requestedAt < 3000) void pasteLastDictation()
+  })
 }

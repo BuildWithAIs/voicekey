@@ -22,6 +22,7 @@ import type {
   TranslationConfig,
 } from '../shared/types'
 import { normalizeUserDictionary } from '../shared/user-dictionary'
+import { pasteHotkeyIssue } from '../shared/paste-hotkey'
 
 const ENCRYPTED_PREFIX = 'enc:'
 
@@ -47,6 +48,7 @@ const defaultConfig: ConfigSchema = {
   llmRefine: defaultLLMRefineConfig,
   hotkey: {
     pttKey: DEFAULT_HOTKEYS.PTT,
+    pasteLastKey: DEFAULT_HOTKEYS.PASTE_LAST,
     toggleSettings: DEFAULT_HOTKEYS.SETTINGS,
     translateKey: DEFAULT_HOTKEYS.TRANSLATE,
   },
@@ -296,14 +298,33 @@ export class ConfigManager {
 
   getHotkeyConfig(): HotkeyConfig {
     const config = this.store.get('hotkey', defaultConfig.hotkey)
-    return {
-      ...config,
-      translateKey: config.translateKey || defaultConfig.hotkey.translateKey,
+    const hotkeys = { ...defaultConfig.hotkey }
+    for (const key of Object.keys(hotkeys) as (keyof HotkeyConfig)[]) {
+      const value = config?.[key]
+      if (typeof value === 'string' && (key === 'pasteLastKey' || value.trim())) {
+        hotkeys[key] = value
+      }
     }
+    // Existing custom shortcuts take priority when upgrading an older profile.
+    if (pasteHotkeyIssue(hotkeys)) hotkeys.pasteLastKey = ''
+    return hotkeys
   }
 
   setHotkeyConfig(config: Partial<HotkeyConfig>): void {
-    this.store.set('hotkey', { ...this.getHotkeyConfig(), ...config })
+    const hotkeys = { ...this.getHotkeyConfig(), ...config }
+    if (
+      Object.entries(hotkeys).some(
+        ([name, key]) =>
+          !Object.hasOwn(defaultConfig.hotkey, name) ||
+          typeof key !== 'string' ||
+          key.length > 128 ||
+          (name !== 'pasteLastKey' && !key.trim()),
+      ) ||
+      pasteHotkeyIssue(hotkeys)
+    ) {
+      throw new Error('Invalid hotkey configuration')
+    }
+    this.store.set('hotkey', hotkeys)
   }
 
   getTranslationConfig(): TranslationConfig {
