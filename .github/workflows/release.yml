@@ -262,6 +262,11 @@ jobs:
       - name: Generate SHA-256 checksums
         working-directory: artifacts
         run: |
+          # GitHub replaces spaces in release asset names with dots.
+          while IFS= read -r -d '' file; do
+            name=$(basename -- "$file")
+            mv -- "$file" "$(dirname -- "$file")/${name// /.}"
+          done < <(find . -type f -name 'Voice Key-*' -print0)
           while IFS= read -r -d '' file; do
             hash=$(sha256sum -- "$file" | cut -d ' ' -f 1)
             printf '%s  %s\n' "$hash" "$(basename -- "$file")"
@@ -302,10 +307,10 @@ jobs:
             2. 点击 “仍要运行”
 
             ### 🐧 Linux / Omarchy 用户
-            Omarchy/Arch 可下载 `.pkg.tar.zst` 后执行 `sudo pacman -U ./Voice-Key-*.pkg.tar.zst`。
+            Omarchy/Arch 可下载 `.pkg.tar.zst` 后执行 `sudo pacman -U ./Voice.Key-*.pkg.tar.zst`。
             其他 x86_64 Linux 可下载 AppImage，执行 `chmod +x` 后直接运行。如果系统缺少
             FUSE 2，请先安装对应的 `fuse2`/`libfuse2` 包，或使用
-            `APPIMAGE_EXTRACT_AND_RUN=1 ./Voice-Key-*.AppImage` 运行。
+            `APPIMAGE_EXTRACT_AND_RUN=1 ./Voice.Key-*.AppImage` 运行。
             首次进入设置页后，请在「Linux 与 Omarchy 集成」中安装 Hyprland 集成。
             生成的 `SHA256SUMS.txt` 可用于校验下载产物。
 
