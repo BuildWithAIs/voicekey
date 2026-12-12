@@ -1,6 +1,23 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [0.4.0](https://github.com/BuildWithAIs/voicekey/compare/v0.3.5...v0.4.0) (2026-12-12)
+
+### Features
+
+- **asr:** add Qwen3-ASR-0.6B with native runtime and two-pass streaming ([2e71d1d](https://github.com/BuildWithAIs/voicekey/commit/2e71d1d9d138d929631b13ad8221a0954af70600))
+- **desktop:** explain dictionary hotwords and add a GitHub star link ([3131f99](https://github.com/BuildWithAIs/voicekey/commit/3131f99e7834b8bb380fe616be03df5ef32f864e))
+- **dictation:** rewrite speech editing prompts and adapt Qwen3 segmentation ([61d11f0](https://github.com/BuildWithAIs/voicekey/commit/61d11f054a1a8322eee087f52d281cb571604630))
+- **hud:** streamline recording feedback and fix cancellation and timing ([8d1becb](https://github.com/BuildWithAIs/voicekey/commit/8d1becbb3c2a71d2016fb90db4cc65562fee36bd))
+- **refine:** overhaul dictation refinement system prompt ([37f1818](https://github.com/BuildWithAIs/voicekey/commit/37f18182d53950b08bff6277f3a6d1a18b0005b3))
+- **website:** redesign the bilingual site and update dictation guides ([0a9a02a](https://github.com/BuildWithAIs/voicekey/commit/0a9a02a3c9b1d58b010992cea9086f806185dd66))
+
+### Bug Fixes
+
+- **build:** use a tar 8 compatible node-gyp for native Electron builds ([22560c3](https://github.com/BuildWithAIs/voicekey/commit/22560c3f74cfc5ea490f7fc7c3d80db01aed51fc))
+- **hud:** dismiss success previews after 800 ms even under the pointer ([879fda0](https://github.com/BuildWithAIs/voicekey/commit/879fda063f0381897787fa4dbae82eef665fe476))
+- **release:** match checksum filenames to GitHub downloads ([b60db14](https://github.com/BuildWithAIs/voicekey/commit/b60db14aa2759176d3fbda8d5bb1f32aafd4fe21))
 
 ### [0.3.5](https://github.com/BuildWithAIs/voicekey/compare/v0.3.4...v0.3.5) (2026-10-25)
 
