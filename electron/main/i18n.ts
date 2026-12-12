@@ -37,7 +37,7 @@ export const setMainLanguage = async (setting: LanguageSetting): Promise<void> =
   await i18next.changeLanguage(resolvedLanguage)
 }
 
-export const t = (key: string, options?: TOptions): string => i18next.t(key, options)
+export const t = (key: string, options?: TOptions): string => i18next.t(key, options ?? {})
 
 export const getMainLanguageSnapshot = (): LanguageSnapshot => {
   const resolved = resolveLanguage(currentSetting, app.getLocale())

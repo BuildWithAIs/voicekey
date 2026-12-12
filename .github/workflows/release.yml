@@ -55,7 +55,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Configure Git
         run: |
@@ -85,8 +85,8 @@ jobs:
       - name: Bump version and push
         if: inputs.existing_tag == ''
         run: |
-          # 运行 standard-version 更新版本和 Changelog
-          npx standard-version --release-as ${{ inputs.release_type }}
+          # 运行 commit-and-tag-version 更新版本和 Changelog
+          npm run release -- --release-as ${{ inputs.release_type }}
 
           # 推送 commits 和 tags 到 main
           git push --follow-tags origin HEAD:main
@@ -139,7 +139,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -173,7 +173,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -202,7 +202,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install Linux build dependencies
@@ -270,7 +270,7 @@ jobs:
           test -s SHA256SUMS.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.new_tag }}
           draft: false

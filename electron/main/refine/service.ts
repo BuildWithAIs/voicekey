@@ -76,6 +76,7 @@ export class RefineService implements TextRefiner {
       return refinedText
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
+        // eslint-disable-next-line preserve-caught-error -- Axios errors contain credentials and request data.
         throw new Error(`Text refinement failed: ${extractAxiosErrorMessage(error)}`)
       }
       throw error

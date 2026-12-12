@@ -10,7 +10,7 @@ try {
   let capture = false
   const log = []
 
-  // standard-version 的标题格式通常是 "### [1.2.3]..." 或者 "## [1.2.3]..."
+  // commit-and-tag-version 的标题格式通常是 "### [1.2.3]..." 或者 "## [1.2.3]..."
   const headerRegex = /^#+ \[?\d+\.\d+\.\d+/
 
   for (const line of lines) {

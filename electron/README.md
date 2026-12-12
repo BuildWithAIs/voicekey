@@ -4,11 +4,11 @@
 
 ## 技术栈
 
-- Electron 43
+- Electron 45
 - TypeScript
 - `uiohook-napi`
-- `@nut-tree-fork/nut-js`
-- `fluent-ffmpeg`
+- `@nut-tree-fork/libnut-*`
+- `@ffmpeg-installer/ffmpeg`（通过 Node.js `execFile` 直接调用）
 - `electron-store`
 - Node.js `node:sqlite`（听写历史）
 - `axios`

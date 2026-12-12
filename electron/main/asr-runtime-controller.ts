@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Worker, type TransferListItem } from 'node:worker_threads'
+import { Worker, type Transferable } from 'node:worker_threads'
 import { RECORDING } from '../shared/constants'
 import type { LocalASRDownloadProgress, LocalASRStatus } from '../shared/types'
 import { downloadASRAsset, type ASRAsset } from './asr-download'
@@ -14,8 +14,7 @@ import { t } from './i18n'
 
 type ProgressCallback = (progress: LocalASRDownloadProgress) => void
 type WorkerResponse =
-  | { id: number; ok: true; result?: unknown }
-  | { id: number; ok: false; error: string }
+  { id: number; ok: true; result?: unknown } | { id: number; ok: false; error: string }
 type WorkerRequest = {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
@@ -263,7 +262,7 @@ export function createASRRuntimeController(spec: ASRRuntimeSpec) {
   const call = async <TResult>(
     command: Record<string, unknown>,
     timeoutMs: number = RECORDING.WORKER_TIMEOUT_MS,
-    transferList?: readonly TransferListItem[],
+    transferList?: readonly Transferable[],
   ): Promise<TResult> => {
     if (terminating) await terminating
     const activeWorker = getWorker()

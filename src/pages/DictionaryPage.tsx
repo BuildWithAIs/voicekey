@@ -13,11 +13,10 @@ export default function DictionaryPage() {
   const [reload, setReload] = useState(0)
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
-  const pendingSave = useRef(false)
+  const pendingSaveRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
-    setLoadFailed(false)
     void window.electronAPI.getConfig().then(
       (value) => {
         if (!cancelled) setConfig(value)
@@ -32,8 +31,8 @@ export default function DictionaryPage() {
   }, [reload])
 
   async function saveTerms(terms: string[]): Promise<boolean> {
-    if (pendingSave.current) return false
-    pendingSave.current = true
+    if (pendingSaveRef.current) return false
+    pendingSaveRef.current = true
     setSaving(true)
     setSaveFailed(false)
     try {
@@ -46,7 +45,7 @@ export default function DictionaryPage() {
       setSaveFailed(true)
       return false
     } finally {
-      pendingSave.current = false
+      pendingSaveRef.current = false
       setSaving(false)
     }
   }
@@ -57,7 +56,13 @@ export default function DictionaryPage() {
         <p role="alert" className="text-muted-foreground">
           {t('dictionary.loadFailed')}
         </p>
-        <Button variant="outline" onClick={() => setReload((value) => value + 1)}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLoadFailed(false)
+            setReload((value) => value + 1)
+          }}
+        >
           {t('dictionary.retry')}
         </Button>
       </div>

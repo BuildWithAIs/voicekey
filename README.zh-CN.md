@@ -164,8 +164,7 @@ PTT 按下/释放支持；如果没有使用已适配的 Hyprland 集成，请�
 
 ### 环境要求
 
-- [Node.js 20](https://nodejs.org/)
-- npm
+- [Node.js 26 LTS](https://nodejs.org/) + npm 12
 - Electron 原生依赖所需的平台构建工具
 
 ### 开发环境
@@ -185,6 +184,8 @@ npm run type-check    # 仅运行 TypeScript 类型检查
 npm test              # 运行单元测试
 npm run build         # 生产构建与当前平台安装包
 ```
+
+类型检查使用 TypeScript 7。ESLint 等依赖 JavaScript 编译器 API 的工具使用 TypeScript 6 兼容包。请通过 `npm run type-check` 检查类型，避免直接运行 `tsc` 时选到旧版编译器。
 
 构建产物会写入 `release/<version>/`。项目网站是 `website/` 下独立的 Astro 项目，可使用
 根目录中的 `website:*` npm 脚本进行开发和构建。

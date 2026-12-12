@@ -46,7 +46,25 @@ describe('classic audio conversion', () => {
     expect(peak).toBeLessThan(32767)
     expect(peak).toBeGreaterThan(20000)
   })
-  it('cancels even before FFmpeg has spawned', async () => {
+  it('skips conversion when cancelled before starting', async () => {
+    const { input, output } = recording()
+    await expect(convertToWAV(input, output, { signal: AbortSignal.abort() })).rejects.toThrow(
+      'cancelled',
+    )
+    expect(fs.existsSync(output)).toBe(false)
+  })
+  it('converts a path with spaces into 16 kHz mono PCM', async () => {
+    const { input, output } = recording()
+    const spaced = input.replace('input.wav', 'test (input) & data.wav')
+    fs.renameSync(input, spaced)
+    await convertToWAV(spaced, output)
+    const wav = fs.readFileSync(output)
+    expect(wav.readUInt16LE(20)).toBe(1)
+    expect(wav.readUInt16LE(22)).toBe(1)
+    expect(wav.readUInt32LE(24)).toBe(16000)
+    expect(wav.readUInt16LE(34)).toBe(16)
+  })
+  it('cancels a running FFmpeg process', async () => {
     const { input, output } = recording()
     const controller = new AbortController()
     const converted = convertToWAV(input, output, { signal: controller.signal })

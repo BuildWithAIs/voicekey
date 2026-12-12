@@ -57,12 +57,7 @@ export interface HostCapabilities {
 }
 
 export type LLMProvider =
-  | 'openai'
-  | 'anthropic'
-  | 'deepseek'
-  | 'openrouter'
-  | 'tokendance'
-  | 'custom-compatible'
+  'openai' | 'anthropic' | 'deepseek' | 'openrouter' | 'tokendance' | 'custom-compatible'
 
 export type OpenAIModel = typeof import('./constants').LLM_PROVIDERS.DEFAULT_OPENAI_MODEL
 

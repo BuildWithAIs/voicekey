@@ -1,48 +1,35 @@
-import { clipboard, type NativeImage } from 'electron'
+import { clipboard, ClipboardItem } from 'electron'
 import { hyprlandIntegration } from './hyprland-integration'
 import { sendNativeClipboardShortcut } from './native-keyboard'
 
-export type ClipboardSnapshot = {
-  text?: string
-  html?: string
-  rtf?: string
-  image?: NativeImage
-}
+export type ClipboardSnapshot = ClipboardItem[]
 
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-export function captureClipboard(): ClipboardSnapshot {
-  const snapshot: ClipboardSnapshot = {}
-  try {
-    const formats = clipboard.availableFormats()
-    if (formats.includes('text/plain')) snapshot.text = clipboard.readText()
-    if (formats.includes('text/html')) snapshot.html = clipboard.readHTML()
-    if (formats.includes('text/rtf')) snapshot.rtf = clipboard.readRTF()
-    if (formats.some((format) => format.startsWith('image/'))) {
-      const image = clipboard.readImage()
-      if (!image.isEmpty()) snapshot.image = image
-    }
-  } catch (error) {
-    console.warn('[Clipboard] Failed to capture clipboard:', error)
-  }
-  return snapshot
+export async function captureClipboard(): Promise<ClipboardSnapshot> {
+  // Materialize every representation before replacing the system clipboard.
+  // A failed read must stop the paste before we overwrite the original data.
+  const items = await clipboard.read()
+  return Promise.all(
+    items.map(async (item) => {
+      const entries = await Promise.all(
+        item.types.map(async (type) => [type, await item.getType(type)] as const),
+      )
+      return new ClipboardItem(Object.fromEntries(entries))
+    }),
+  )
 }
 
-export function restoreClipboard(snapshot: ClipboardSnapshot | null, quiet = false): void {
+export async function restoreClipboard(
+  snapshot: ClipboardSnapshot | null,
+  quiet = false,
+): Promise<void> {
   if (!snapshot) return
   try {
-    const data: Electron.Data = {}
-    if (snapshot.text !== undefined) data.text = snapshot.text
-    if (snapshot.html !== undefined) data.html = snapshot.html
-    if (snapshot.rtf !== undefined) data.rtf = snapshot.rtf
-    if (snapshot.image && !snapshot.image.isEmpty()) data.image = snapshot.image
-    if (Object.keys(data).length === 0) {
-      console.warn('[Clipboard] Restore skipped: no standard formats captured')
-      return
-    }
-    clipboard.write(data)
+    if (snapshot.length === 0) clipboard.clear()
+    else await clipboard.write(snapshot)
   } catch (error) {
     if (!quiet) throw error
     console.warn('[Clipboard] Failed to restore clipboard:', error)

@@ -26,7 +26,7 @@ const require = createRequire(import.meta.url)
 const wav = readFileSync(wavPath)
 let pcm
 let validFormat = false
-for (let offset = 12; offset + 8 <= wav.length; ) {
+for (let offset = 12; offset + 8 <= wav.length;) {
   const size = wav.readUInt32LE(offset + 4)
   const name = wav.toString('ascii', offset, offset + 4)
   if (offset + 8 + size > wav.length) throw new Error('Truncated WAV')

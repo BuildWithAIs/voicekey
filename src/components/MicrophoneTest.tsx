@@ -8,46 +8,45 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
   const [message, setMessage] = useState('')
-  const cleanup = useRef<() => void>(() => undefined)
-  const generation = useRef(0)
+  const cleanupRef = useRef<() => void>(() => undefined)
+  const generationRef = useRef(0)
 
   const stop = useCallback(() => {
-    generation.current += 1
-    cleanup.current()
-    cleanup.current = () => undefined
+    generationRef.current += 1
+    cleanupRef.current()
+    cleanupRef.current = () => undefined
     setTesting(false)
     setLevel(0)
     setMessage('')
   }, [])
 
   useEffect(() => {
-    stop()
     return () => {
-      generation.current += 1
-      cleanup.current()
-      cleanup.current = () => undefined
+      generationRef.current += 1
+      cleanupRef.current()
+      cleanupRef.current = () => undefined
     }
-  }, [deviceId, stop])
+  }, [])
 
   const start = async () => {
     stop()
-    const token = generation.current
+    const token = generationRef.current
     setTesting(true)
     setMessage('')
     try {
       if ((await window.electronAPI.getSessionStatus()) !== 'idle') {
         throw new Error(t('errors.asrBusy'))
       }
-      if (token !== generation.current) return
+      if (token !== generationRef.current) return
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: deviceId ? { deviceId: { exact: deviceId } } : true,
       })
-      if (token !== generation.current) {
+      if (token !== generationRef.current) {
         stream.getTracks().forEach((track) => track.stop())
         return
       }
       const context = new AudioContext()
-      cleanup.current = () => {
+      cleanupRef.current = () => {
         stream.getTracks().forEach((track) => track.stop())
         void context.close()
       }
@@ -70,15 +69,15 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
         void window.electronAPI
           .getSessionStatus()
           .then((status) => {
-            if (token === generation.current && status !== 'idle') stop()
+            if (token === generationRef.current && status !== 'idle') stop()
           })
           .catch(() => {
-            if (token === generation.current) stop()
+            if (token === generationRef.current) stop()
           })
       }, 250)
       const timeout = setTimeout(stop, 10_000)
-      const release = cleanup.current
-      cleanup.current = () => {
+      const release = cleanupRef.current
+      cleanupRef.current = () => {
         clearInterval(interval)
         clearInterval(poll)
         clearTimeout(timeout)
@@ -86,7 +85,7 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
       }
       await context.resume()
     } catch (error) {
-      if (token !== generation.current) return
+      if (token !== generationRef.current) return
       stop()
       setMessage(error instanceof Error ? error.message : t('common.unknownError'))
     }

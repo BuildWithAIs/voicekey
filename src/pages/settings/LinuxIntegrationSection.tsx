@@ -33,23 +33,23 @@ export function LinuxIntegrationSection({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const refreshStatus = useCallback(async () => {
-    try {
-      const next = await window.electronAPI.getLinuxIntegrationStatus()
-      setStatus(next)
-      setError(next.error ?? null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
+  const refreshStatus = useCallback(() => {
+    void window.electronAPI.getLinuxIntegrationStatus().then(
+      (next) => {
+        setStatus(next)
+        setError(next.error ?? null)
+      },
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
+    )
   }, [])
 
   useEffect(() => {
-    void refreshStatus()
+    refreshStatus()
   }, [refreshStatus])
 
   useEffect(() => {
     if (isConfigLoading) return
-    const timer = setTimeout(() => void refreshStatus(), AUTO_SAVE_DELAY_MS + 500)
+    const timer = setTimeout(() => refreshStatus(), AUTO_SAVE_DELAY_MS + 500)
     return () => clearTimeout(timer)
   }, [
     config.hotkey.pttKey,

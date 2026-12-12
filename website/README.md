@@ -26,8 +26,10 @@ There are no runtime third-party font requests, microphone access or analytics.
 
 ## Commands
 
+Use Node.js 26 LTS and npm 12. Wrangler is pinned by the site lockfile.
+
 ```bash
-npm install
+npm ci
 npm run dev
 npm run build
 npm run preview

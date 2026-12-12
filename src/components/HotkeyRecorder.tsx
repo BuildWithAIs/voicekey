@@ -37,7 +37,7 @@ export function HotkeyRecorder({
 }: HotkeyRecorderProps) {
   const { t } = useTranslation()
   const [isRecording, setIsRecording] = useState(false)
-  const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set())
+  const [pressedKeys, setPressedKeys] = useState<Set<string>>(() => new Set())
   const pressedKeysRef = useRef<Set<string>>(new Set())
   const recorderRef = useRef<HTMLDivElement>(null)
 

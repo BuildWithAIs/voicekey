@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -41,12 +41,6 @@ export function LogViewerDialog({ open, onOpenChange }: LogViewerDialogProps) {
     }
   }, [t])
 
-  useEffect(() => {
-    if (open) {
-      void loadLogs()
-    }
-  }, [open, loadLogs])
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(logContent)
@@ -71,7 +65,10 @@ export function LogViewerDialog({ open, onOpenChange }: LogViewerDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
+      <DialogContent
+        onOpenAutoFocus={() => void loadLogs()}
+        className="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>{t('settings.logDialogTitle')}</DialogTitle>
           <DialogDescription>

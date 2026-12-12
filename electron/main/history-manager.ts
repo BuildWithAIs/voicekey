@@ -75,8 +75,7 @@ function runInTransaction(db: DatabaseSync, fn: () => void): void {
 function getMeta(db: DatabaseSync, key: string): string | undefined {
   return (
     db.prepare('SELECT value FROM history_meta WHERE key = ?').get(key) as
-      | { value: string }
-      | undefined
+      { value: string } | undefined
   )?.value
 }
 

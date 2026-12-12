@@ -3,7 +3,7 @@ import path from 'node:path'
 import electron from 'vite-plugin-electron/simple'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import pkg from './package.json'
+import pkg from './package.json' with { type: 'json' }
 
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development'
@@ -35,9 +35,10 @@ export default defineConfig(({ mode }) => {
                   entryFileNames: '[name].mjs',
                 },
                 external: [
-                  '@nut-tree-fork/nut-js',
+                  '@nut-tree-fork/libnut-darwin',
+                  '@nut-tree-fork/libnut-linux',
+                  '@nut-tree-fork/libnut-win32',
                   'uiohook-napi',
-                  'fluent-ffmpeg',
                   '@ffmpeg-installer/ffmpeg',
                   'sherpa-onnx-node',
                 ],
@@ -46,7 +47,7 @@ export default defineConfig(({ mode }) => {
           },
         },
         preload: {
-          input: path.join(__dirname, 'electron/preload/preload.ts'),
+          input: path.join(import.meta.dirname, 'electron/preload/preload.ts'),
           vite: {
             build: {
               outDir: 'dist-electron',
@@ -66,8 +67,8 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
-        '@electron': path.resolve(__dirname, './electron'),
+        '@': path.resolve(import.meta.dirname, './src'),
+        '@electron': path.resolve(import.meta.dirname, './electron'),
       },
     },
   }

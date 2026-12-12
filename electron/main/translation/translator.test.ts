@@ -1,24 +1,37 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from 'axios'
+import { clipboard } from 'electron'
+import { captureClipboard, restoreClipboard } from '../platform/clipboard'
 import { normalizeLLMRefineConfig } from '../../shared/llm-config'
 import { buildTranslationSystemPrompt } from '../../shared/constants'
 import { Translator } from './translator'
 
 const mocks = vi.hoisted(() => ({
   clipboardText: '',
+  clipboardHtml: '',
   pastedText: '',
   selectedText: '你好',
 }))
 
 vi.mock('electron', () => ({
+  ClipboardItem: class {
+    constructor(readonly data: Record<string, Blob>) {}
+  },
   clipboard: {
-    availableFormats: () => ['text/plain'],
-    readText: () => mocks.clipboardText,
-    writeText: (text: string) => {
+    read: async () => [
+      {
+        types: ['text/plain', 'text/html'],
+        getType: async (type: string) =>
+          new Blob([type === 'text/plain' ? mocks.clipboardText : '<b>original</b>']),
+      },
+    ],
+    readText: async () => mocks.clipboardText,
+    writeText: async (text: string) => {
       mocks.clipboardText = text
     },
-    write: (data: { text: string }) => {
-      mocks.clipboardText = data.text
+    write: async ([item]: { data: Record<string, Blob> }[]) => {
+      mocks.clipboardText = await item.data['text/plain'].text()
+      mocks.clipboardHtml = await item.data['text/html'].text()
     },
     clear: () => {
       mocks.clipboardText = ''
@@ -46,6 +59,7 @@ describe('selected-text translation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mocks.clipboardText = 'original clipboard'
+    mocks.clipboardHtml = ''
     mocks.pastedText = ''
     mocks.selectedText = '你好'
   })
@@ -53,6 +67,37 @@ describe('selected-text translation', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('restores an empty clipboard without leaving the temporary text behind', async () => {
+    vi.spyOn(clipboard, 'read').mockResolvedValueOnce([])
+    const snapshot = await captureClipboard()
+    await clipboard.writeText('temporary')
+    await restoreClipboard(snapshot)
+    expect(mocks.clipboardText).toBe('')
+  })
+
+  it('does not overwrite the clipboard if one representation cannot be captured', async () => {
+    vi.spyOn(clipboard, 'read').mockResolvedValueOnce([
+      {
+        types: ['text/html'],
+        getType: async () => {
+          throw new Error('clipboard changed')
+        },
+      },
+    ])
+    const write = vi.spyOn(clipboard, 'writeText')
+    const translator = new Translator({
+      getRefineConfig: () =>
+        normalizeLLMRefineConfig({
+          provider: 'deepseek',
+          deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
+        }),
+      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
+    })
+    await translator.translate()
+    expect(write).not.toHaveBeenCalled()
+    expect(mocks.clipboardText).toBe('original clipboard')
   })
 
   it.each(['anthropic', 'openrouter', 'deepseek'] as const)(
@@ -108,6 +153,7 @@ describe('selected-text translation', () => {
         expect.any(Object),
       )
       expect(mocks.pastedText).toBe('Hello')
+      expect(mocks.clipboardHtml).toBe('<b>original</b>')
       expect(mocks.clipboardText).toBe('original clipboard')
     },
   )

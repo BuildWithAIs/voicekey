@@ -1,7 +1,7 @@
 # Translation Module
 
 - `translator.ts` — Core translation/polishing service: captures selected text via the platform clipboard shortcut, sends it as a JSON `selected_text` value with a language-neutral translation prompt and the shared target language, and replaces the selection via a plain-text paste (clipboard save/restore). Direct DeepSeek translation uses low-effort thinking for fidelity and idiomatic expression; other providers retain their reasoning-disable settings. Omarchy/Hyprland follows its universal clipboard convention (`Ctrl+C/V` for GUI apps, `Ctrl/Shift+Insert` for terminals); other platforms keep the native keyboard backend.
-- `translator.test.ts` — Covers DeepSeek Flash, Anthropic, and OpenRouter Haiku 5.5 translation through the shared HTTP client, provider-specific reasoning settings, selected-text JSON escaping, plain-text replacement, and clipboard restoration.
+- `translator.test.ts` — Covers DeepSeek Flash, Anthropic, and OpenRouter Haiku 5.5 translation through the shared HTTP client, provider-specific reasoning settings, selected-text JSON escaping, plain-text replacement, and clipboard restoration for rich text, empty clipboards and failed reads.
 - `translation-evaluation.json` — Synthetic live DeepSeek Flash comparison: 67 distinct cases across all ten targets and 48 additional repeated requests per variant. Records baseline/candidate settings, prompt hashes, source text, responses, mechanical checks, and evaluation limits; contains no credentials and is not loaded at runtime.
 
 The prompt uses one API request and asks for a final native-language expression check without exposing drafts. Direct DeepSeek translation enables low-effort thinking; dictation processing keeps its existing settings. The recorded sample shows more reliable protected-content and uncertainty handling, with a modest increase in API latency. Most ordinary baseline translations were already good, and context-sensitive jargon may still sound literal; mechanical checks do not certify native fluency.
@@ -16,7 +16,7 @@ Translator.translate()
   → read selected text
   → requestChatCompletion (LLM API)
   → confirm selected text still matches original
-  → clear clipboard and write translated/polished text as plain text
+  → atomically write translated/polished text as plain text
   → simulatePaste (Ctrl+V) → replaces selection in GUI apps
   → wait for GUI paste to consume clipboard
   → restoreClipboard

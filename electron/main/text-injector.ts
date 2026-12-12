@@ -32,6 +32,7 @@ export class TextInjector {
       )
       throw new Error(
         `Text injection failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { cause: error },
       )
     }
   }
@@ -68,18 +69,18 @@ export class TextInjector {
   }
 
   private async pasteFromClipboard(text: string): Promise<void> {
-    const snapshot = captureClipboard()
+    const snapshot = await captureClipboard()
     try {
       if (hyprlandIntegration.isActiveSession()) {
         await hyprlandIntegration.pasteClipboardText(text)
       } else {
-        clipboard.writeText(text)
+        await clipboard.writeText(text)
         await delay(50)
         await sendClipboardShortcut('paste')
         await delay(50)
       }
     } finally {
-      restoreClipboard(snapshot)
+      await restoreClipboard(snapshot)
     }
   }
 }

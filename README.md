@@ -188,8 +188,7 @@ If you need a fully offline workflow, leave transcript cleanup and translation d
 
 ### Prerequisites
 
-- [Node.js 20](https://nodejs.org/)
-- npm
+- [Node.js 26 LTS](https://nodejs.org/) + npm 12
 - Platform build tools required by Electron's native dependencies
 
 ### Development
@@ -209,6 +208,10 @@ npm run type-check    # TypeScript only
 npm test              # unit tests
 npm run build         # production build and platform package
 ```
+
+The type check runs TypeScript 7 explicitly. ESLint and other integrations that use the
+JavaScript compiler API resolve the TypeScript 6 compatibility package. Run `npm run type-check`
+to avoid ambiguity between the two `tsc` executables.
 
 Packaged artifacts are written to `release/<version>/`. The marketing website is an independent
 Astro project under `website/` and is deployed with Cloudflare Workers Static Assets; use the

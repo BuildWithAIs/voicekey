@@ -131,6 +131,7 @@ async function runAuthorization(): Promise<string> {
     return await exchangeCodeForKey(code, verifier)
   } catch (error: unknown) {
     if (axios.isAxiosError(error)) {
+      // eslint-disable-next-line preserve-caught-error -- Axios errors contain credentials and request data.
       throw new Error(`TokenDance authorization failed: ${extractAxiosErrorMessage(error)}`)
     }
     throw error

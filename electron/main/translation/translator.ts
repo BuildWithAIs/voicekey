@@ -105,7 +105,7 @@ export class Translator {
       console.error('[Translator] Unexpected translation failure:', error)
       showOverlay({ status: 'error', message: t('hud.translationError') }, 3000)
     } finally {
-      restoreClipboard(activeSnapshot, true)
+      await restoreClipboard(activeSnapshot, true)
       this.isTranslating = false
     }
   }
@@ -115,27 +115,27 @@ export class Translator {
     snapshot: ClipboardSnapshot
   } | null> {
     showOverlay({ status: 'processing', processingStage: 'translating' })
-    const snapshot = captureClipboard()
+    const snapshot = await captureClipboard()
 
     try {
       await delay(HOTKEY_RELEASE_DELAY_MS)
-      const sentinel = this.writeClipboardSentinel()
+      const sentinel = await this.writeClipboardSentinel()
       await delay(CLIPBOARD_WRITE_DELAY_MS)
       await sendClipboardShortcut('copy')
       await delay(SELECTION_COPY_DELAY_MS)
 
-      const originalText = clipboard.readText()
+      const originalText = await clipboard.readText()
       if (originalText === sentinel || !originalText || originalText.trim().length === 0) {
         console.warn('[Translator] No text selected')
         showOverlay({ status: 'error', message: t('hud.noTextSelected') }, 2000)
-        restoreClipboard(snapshot, true)
+        await restoreClipboard(snapshot, true)
         return null
       }
 
       console.log(`[Translator] Selected text length: ${originalText.length}`)
       return { originalText, snapshot }
     } catch (error) {
-      restoreClipboard(snapshot, true)
+      await restoreClipboard(snapshot, true)
       throw error
     }
   }
@@ -173,27 +173,26 @@ export class Translator {
   }
 
   private async confirmSelectionStillMatches(expectedText: string): Promise<boolean> {
-    const sentinel = this.writeClipboardSentinel()
+    const sentinel = await this.writeClipboardSentinel()
     await delay(CLIPBOARD_WRITE_DELAY_MS)
     await sendClipboardShortcut('copy')
     await delay(SELECTION_COPY_DELAY_MS)
 
-    const currentText = clipboard.readText()
+    const currentText = await clipboard.readText()
     if (currentText === sentinel) return false
     return currentText.replace(/\r\n?/g, '\n') === expectedText.replace(/\r\n?/g, '\n')
   }
 
   private async replaceSelectionWithPlainText(translatedText: string): Promise<void> {
-    clipboard.clear()
-    clipboard.write({ text: translatedText })
+    await clipboard.writeText(translatedText)
     await delay(CLIPBOARD_WRITE_DELAY_MS)
     await sendClipboardShortcut('paste')
     await delay(GUI_PASTE_SETTLE_DELAY_MS)
   }
 
-  private writeClipboardSentinel(): string {
+  private async writeClipboardSentinel(): Promise<string> {
     const sentinel = `${CLIPBOARD_SENTINEL_PREFIX}:${randomUUID()}`
-    clipboard.writeText(sentinel)
+    await clipboard.writeText(sentinel)
     return sentinel
   }
 }

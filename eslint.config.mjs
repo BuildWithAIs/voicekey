@@ -1,7 +1,8 @@
 import eslint from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-import pluginReact from 'eslint-plugin-react'
+import pluginReact from '@eslint-react/eslint-plugin'
+import { defineConfig } from 'eslint/config'
 import pluginReactHooks from 'eslint-plugin-react-hooks'
 import pluginReactRefresh from 'eslint-plugin-react-refresh'
 
@@ -9,7 +10,7 @@ import pluginReactRefresh from 'eslint-plugin-react-refresh'
 import eslintPluginPrettier from 'eslint-plugin-prettier'
 import eslintConfigPrettier from 'eslint-config-prettier'
 
-export default tseslint.config(
+export default defineConfig(
   // ============================================
   // 1. 基础配置
   // ============================================
@@ -45,31 +46,18 @@ export default tseslint.config(
   // ============================================
   {
     files: ['**/*.{jsx,tsx}'],
+    extends: [pluginReact.configs['recommended-typescript']],
     plugins: {
-      react: pluginReact,
       'react-hooks': pluginReactHooks,
       'react-refresh': pluginReactRefresh,
     },
-    settings: {
-      react: {
-        version: 'detect', // 自动检测 React 版本
-      },
-    },
     rules: {
-      // React 基础规则
-      ...pluginReact.configs.recommended.rules,
-      ...pluginReact.configs['jsx-runtime'].rules, // React 17+ JSX Transform
-
       // React Hooks 规则
       ...pluginReactHooks.configs.recommended.rules,
       'react-hooks/immutability': 'off',
 
       // React Refresh 规则（Vite HMR）
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
-
-      // 自定义 React 规则
-      'react/prop-types': 'off', // TypeScript 已处理类型检查
-      'react/react-in-jsx-scope': 'off', // React 17+ 不需要导入 React
     },
   },
 

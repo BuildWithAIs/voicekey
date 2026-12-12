@@ -47,6 +47,39 @@ type AudioInputDevice = {
   identityLabel: string
 }
 
+async function enumerateMicrophones(isLatest: () => boolean) {
+  const media = navigator.mediaDevices
+  if (!media?.enumerateDevices) return { inputs: [], error: 'settings.microphone.unsupported' }
+
+  const uniqueInputs = (devices: MediaDeviceInfo[]) => {
+    const seen = new Set(['', 'default', 'communications'])
+    return devices.filter(({ kind, deviceId }) => {
+      if (kind !== 'audioinput' || seen.has(deviceId)) return false
+      seen.add(deviceId)
+      return true
+    })
+  }
+
+  const devices = await media.enumerateDevices()
+  const inputs = uniqueInputs(devices)
+  if (
+    !isLatest() ||
+    !devices.some((device) => device.kind === 'audioinput') ||
+    inputs.some((device) => device.label)
+  ) {
+    return { inputs, error: null }
+  }
+
+  // Some drivers expose device IDs and labels only after microphone access.
+  try {
+    const stream = await media.getUserMedia({ audio: true })
+    stream.getTracks().forEach((track) => track.stop())
+    return { inputs: uniqueInputs(await media.enumerateDevices()), error: null }
+  } catch {
+    return { inputs, error: 'settings.microphone.permissionHelp' }
+  }
+}
+
 type AsrModeState = {
   status: LocalASRStatus | null
   progress: LocalASRDownloadProgress | null
@@ -194,91 +227,52 @@ export function AsrSection({
   const { t } = useTranslation()
   const [asrTestStatus, setAsrTestStatus] = useState<TestStatus>(null)
   const [microphoneDevices, setMicrophoneDevices] = useState<AudioInputDevice[]>([])
-  const [loadingMicrophones, setLoadingMicrophones] = useState(false)
+  const [loadingMicrophones, setLoadingMicrophones] = useState(true)
   const [microphoneError, setMicrophoneError] = useState<string | null>(null)
   const microphoneLoadRequestIdRef = useRef(0)
-  const cancelledDownloads = useRef(new Set<ASRModelKey>())
-
-  useEffect(() => {
-    setAsrTestStatus(null)
-  }, [asr])
+  const cancelledDownloadsRef = useRef(new Set<ASRModelKey>())
 
   const loadMicrophoneDevices = useCallback(async () => {
     const requestId = ++microphoneLoadRequestIdRef.current
     const isLatest = () => microphoneLoadRequestIdRef.current === requestId
 
-    if (!navigator.mediaDevices?.enumerateDevices) {
-      if (isLatest()) {
-        setMicrophoneDevices([])
-        setMicrophoneError(t('settings.microphone.unsupported'))
+    void enumerateMicrophones(isLatest).then(
+      ({ inputs, error }) => {
+        if (!isLatest()) return
+        setMicrophoneDevices(
+          inputs.map(({ deviceId, label }, index) => ({
+            deviceId,
+            identityLabel: label,
+            label: label || t('settings.microphone.deviceFallback', { index: index + 1 }),
+          })),
+        )
+        setMicrophoneError(error ? t(error) : null)
         setLoadingMicrophones(false)
-      }
-      return
-    }
-
-    setLoadingMicrophones(true)
-    setMicrophoneError(null)
-    const filterRealInputs = (list: MediaDeviceInfo[]) =>
-      list.filter(
-        (d) =>
-          d.kind === 'audioinput' &&
-          d.deviceId &&
-          d.deviceId !== 'default' &&
-          d.deviceId !== 'communications',
-      )
-
-    try {
-      let devices = await navigator.mediaDevices.enumerateDevices()
-      const hasRawInputs = devices.some((d) => d.kind === 'audioinput')
-      let audioInputs = filterRealInputs(devices)
-
-      if (hasRawInputs && (audioInputs.length === 0 || audioInputs.every((d) => !d.label))) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-          stream.getTracks().forEach((track) => track.stop())
-          devices = await navigator.mediaDevices.enumerateDevices()
-          audioInputs = filterRealInputs(devices)
-        } catch {
-          if (isLatest()) setMicrophoneError(t('settings.microphone.permissionHelp'))
-        }
-      }
-
-      const seen = new Set<string>()
-      const nextDevices: AudioInputDevice[] = []
-      for (const device of audioInputs) {
-        if (seen.has(device.deviceId)) continue
-        seen.add(device.deviceId)
-        nextDevices.push({
-          deviceId: device.deviceId,
-          identityLabel: device.label,
-          label:
-            device.label ||
-            t('settings.microphone.deviceFallback', { index: nextDevices.length + 1 }),
-        })
-      }
-      if (isLatest()) setMicrophoneDevices(nextDevices)
-    } catch (error) {
-      console.error('Failed to enumerate microphone devices:', error)
-      if (isLatest()) {
+      },
+      (error: unknown) => {
+        if (!isLatest()) return
+        console.error('Failed to enumerate microphone devices:', error)
         setMicrophoneDevices([])
         setMicrophoneError(t('settings.microphone.detectFailed'))
-      }
-    } finally {
-      if (isLatest()) setLoadingMicrophones(false)
-    }
+        setLoadingMicrophones(false)
+      },
+    )
   }, [t])
+
+  const refreshMicrophones = useCallback(() => {
+    setLoadingMicrophones(true)
+    void loadMicrophoneDevices()
+  }, [loadMicrophoneDevices])
 
   useEffect(() => {
     void loadMicrophoneDevices()
     const mediaDevices = navigator.mediaDevices
-    if (!mediaDevices?.addEventListener) return
-    const handleDeviceChange = () => void loadMicrophoneDevices()
-    mediaDevices.addEventListener('devicechange', handleDeviceChange)
+    mediaDevices?.addEventListener?.('devicechange', refreshMicrophones)
     return () => {
-      mediaDevices.removeEventListener('devicechange', handleDeviceChange)
+      mediaDevices?.removeEventListener?.('devicechange', refreshMicrophones)
       microphoneLoadRequestIdRef.current += 1
     }
-  }, [loadMicrophoneDevices])
+  }, [loadMicrophoneDevices, refreshMicrophones])
 
   useEffect(() => {
     if (isConfigLoading) return
@@ -319,6 +313,7 @@ export function AsrSection({
 
   const handleMicrophoneChange = (value: string) => {
     if (value === NO_MICROPHONE_SELECT_VALUE) return
+    setAsrTestStatus(null)
     if (value === MICROPHONE_INPUT.SYSTEM_DEFAULT_ID) {
       setConfig((prev) => ({
         ...prev,
@@ -339,7 +334,7 @@ export function AsrSection({
 
   const handleDownload = async (mode: ASRModelKey) => {
     const keyPrefix = ASR_MODE_META[mode].keyPrefix
-    cancelledDownloads.current.delete(mode)
+    cancelledDownloadsRef.current.delete(mode)
     if (
       (mode === 'streaming' || mode === 'qwen3-asr') &&
       hostCapabilities?.available &&
@@ -368,7 +363,7 @@ export function AsrSection({
         setAsrTestStatus({ type: 'success', message: t(`settings.${keyPrefix}.downloadComplete`) })
       }
     } catch (error) {
-      if (cancelledDownloads.current.has(mode)) {
+      if (cancelledDownloadsRef.current.has(mode)) {
         setAsrTestStatus({ type: 'success', message: t('settings.modelStorage.cancelled') })
         return
       }
@@ -383,7 +378,7 @@ export function AsrSection({
   }
 
   const handleCancel = async (mode: ASRModelKey) => {
-    cancelledDownloads.current.add(mode)
+    cancelledDownloadsRef.current.add(mode)
     try {
       await window.electronAPI.cancelASRDownload(mode)
     } catch (error) {
@@ -587,7 +582,7 @@ export function AsrSection({
                   ? 'settings.microphone.detecting'
                   : 'settings.microphone.refresh',
               )}
-              onClick={() => void loadMicrophoneDevices()}
+              onClick={refreshMicrophones}
               disabled={loadingMicrophones}
               className="no-drag shrink-0 cursor-pointer"
             >
@@ -607,15 +602,18 @@ export function AsrSection({
           ) : null}
         </div>
 
-        {active && <MicrophoneTest deviceId={asr.microphoneDeviceId} />}
+        {active && (
+          <MicrophoneTest key={asr.microphoneDeviceId} deviceId={asr.microphoneDeviceId} />
+        )}
         <div className="mt-4 border-t pt-4">
           <ToggleRow
             title={t('settings.lowVolumeMode')}
             desc={t('settings.lowVolumeModeHelp')}
             checked={asr.lowVolumeMode ?? false}
-            onChange={(checked) =>
+            onChange={(checked) => {
+              setAsrTestStatus(null)
               setConfig((prev) => ({ ...prev, asr: { ...prev.asr, lowVolumeMode: checked } }))
-            }
+            }}
           />
         </div>
       </SectionCard>

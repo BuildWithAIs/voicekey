@@ -85,7 +85,7 @@ async function updateAutoLaunchState(enable: boolean): Promise<void> {
     return
   }
 
-  app.setLoginItemSettings({ openAtLogin: enable, openAsHidden: true })
+  app.setLoginItemSettings({ openAtLogin: enable })
 }
 
 function isSilentStartupLaunch(): boolean {
@@ -93,8 +93,7 @@ function isSilentStartupLaunch(): boolean {
     return process.argv.includes(STARTUP_HIDDEN_ARG)
   }
   if (process.platform === 'darwin') {
-    const loginItem = app.getLoginItemSettings()
-    return loginItem.wasOpenedAtLogin || loginItem.wasOpenedAsHidden
+    return app.getLoginItemSettings().wasOpenedAtLogin
   }
   return false
 }

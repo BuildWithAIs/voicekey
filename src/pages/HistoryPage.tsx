@@ -32,7 +32,7 @@ export default function HistoryPage() {
   const [effectiveQuery, setEffectiveQuery] = React.useState('')
   const [sortOrder, setSortOrder] = React.useState<'newest' | 'oldest'>('newest')
   const [items, setItems] = React.useState<HistoryItem[]>([])
-  const [loading, setLoading] = React.useState(true)
+  const [loadedRequest, setLoadedRequest] = React.useState<string | null>(null)
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [loadFailed, setLoadFailed] = React.useState(false)
   const [cursor, setCursor] = React.useState<HistoryCursor | null>(null)
@@ -40,7 +40,7 @@ export default function HistoryPage() {
   const [totalAll, setTotalAll] = React.useState(0)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [reloadVersion, setReloadVersion] = React.useState(0)
-  const requestVersion = React.useRef(0)
+  const requestVersionRef = React.useRef(0)
 
   const formatters = React.useMemo(
     () => ({
@@ -82,18 +82,15 @@ export default function HistoryPage() {
     return () => window.clearTimeout(timer)
   }, [searchQuery])
 
+  const requestKey = JSON.stringify([effectiveQuery, sortOrder, reloadVersion])
+  const loading = loadedRequest !== requestKey
   React.useEffect(() => {
-    const version = ++requestVersion.current
-    setLoading(true)
-    setLoadingMore(false)
-    setLoadFailed(false)
-    setItems([])
-    setCursor(null)
-    setSelectedId(null)
+    const version = ++requestVersionRef.current
     void window.electronAPI
       .getHistory({ query: effectiveQuery, sort: sortOrder })
       .then((data) => {
-        if (version !== requestVersion.current) return
+        if (version !== requestVersionRef.current) return
+        setLoadFailed(false)
         setItems(data.items)
         setCursor(data.nextCursor ?? null)
         setTotal(data.total)
@@ -101,22 +98,24 @@ export default function HistoryPage() {
         setSelectedId(data.items[0]?.id ?? null)
       })
       .catch((error: unknown) => {
-        if (version !== requestVersion.current) return
+        if (version !== requestVersionRef.current) return
         console.error('Failed to load history:', error)
         setLoadFailed(true)
         toast.error(t('history.loadFailed'))
       })
       .finally(() => {
-        if (version === requestVersion.current) setLoading(false)
+        if (version !== requestVersionRef.current) return
+        setLoadingMore(false)
+        setLoadedRequest(requestKey)
       })
     return () => {
-      requestVersion.current += 1
+      requestVersionRef.current += 1
     }
-  }, [effectiveQuery, sortOrder, reloadVersion, t])
+  }, [effectiveQuery, sortOrder, requestKey, t])
 
   const loadMore = React.useCallback(async () => {
     if (!cursor || loadingMore) return
-    const version = requestVersion.current
+    const version = requestVersionRef.current
     setLoadingMore(true)
     try {
       const data = await window.electronAPI.getHistory({
@@ -124,18 +123,18 @@ export default function HistoryPage() {
         sort: sortOrder,
         cursor,
       })
-      if (version !== requestVersion.current) return
+      if (version !== requestVersionRef.current) return
       setItems((current) => [...current, ...data.items])
       setCursor(data.nextCursor ?? null)
       setTotal(data.total)
       setTotalAll(data.totalAll)
     } catch (error) {
-      if (version === requestVersion.current) {
+      if (version === requestVersionRef.current) {
         console.error('Failed to load more history:', error)
         toast.error(t('history.loadFailed'))
       }
     } finally {
-      if (version === requestVersion.current) setLoadingMore(false)
+      if (version === requestVersionRef.current) setLoadingMore(false)
     }
   }, [cursor, effectiveQuery, loadingMore, sortOrder, t])
 
@@ -177,7 +176,7 @@ export default function HistoryPage() {
     async (id: string) => {
       try {
         await window.electronAPI.deleteHistoryItem(id)
-        requestVersion.current += 1
+        requestVersionRef.current += 1
         setLoadingMore(false)
         setItems((prev) => prev.filter((item) => item.id !== id))
         setSelectedId((prev) => (prev === id ? null : prev))
@@ -196,7 +195,7 @@ export default function HistoryPage() {
     if (!window.confirm(t('history.clearConfirm'))) return
     try {
       await window.electronAPI.clearHistory()
-      requestVersion.current += 1
+      requestVersionRef.current += 1
       setLoadingMore(false)
       setItems([])
       setSelectedId(null)
