@@ -95,12 +95,14 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
       <div className="min-w-0 flex-[1_1_200px]">
         <div className="text-sm font-medium">{t('settings.microphone.level')}</div>
-        <p
-          className="mt-0.5 text-xs leading-relaxed text-muted-foreground wrap-anywhere"
-          role="status"
-        >
-          {message || t('settings.microphone.testHelp')}
-        </p>
+        {message && (
+          <p
+            className="mt-0.5 text-xs leading-relaxed text-muted-foreground wrap-anywhere"
+            role="status"
+          >
+            {message}
+          </p>
+        )}
       </div>
       <div className="ml-auto flex w-full items-center justify-end gap-4 min-[820px]:w-[52%] min-[820px]:max-w-[360px]">
         <div

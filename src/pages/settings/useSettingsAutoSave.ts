@@ -188,15 +188,11 @@ export function useSettingsAutoSave(options: {
       patch.translation = current.translation
     }
 
-    const invalidMessage = hotkeyError ?? refineError
-    if (Object.keys(patch).length === 0) {
-      if (invalidMessage) setSaveStatus({ state: 'invalid', message: invalidMessage })
-      return
-    }
+    if (Object.keys(patch).length === 0) return
 
     isAutoSavingRef.current = true
     shouldRunAgainRef.current = false
-    setSaveStatus({ state: 'saving', message: t('settings.autoSave.saving') })
+    setSaveStatus({ state: 'saving' })
 
     try {
       await window.electronAPI.setConfig(patch)
@@ -210,11 +206,7 @@ export function useSettingsAutoSave(options: {
       }
 
       optionsRef.current.onConfigPersisted?.()
-      setSaveStatus(
-        invalidMessage
-          ? { state: 'invalid', message: invalidMessage }
-          : { state: 'success', message: t('settings.autoSave.saved') },
-      )
+      setSaveStatus(null)
     } catch (error) {
       const message = error instanceof Error ? error.message : t('common.unknownError')
       setSaveStatus({ state: 'error', message: t('settings.autoSave.error', { message }) })
@@ -264,10 +256,10 @@ export function useSettingsAutoSave(options: {
     const language = value as LanguageSetting
     setConfig((prev) => ({ ...prev, app: { ...prev.app, language } }))
     commitOriginalConfig((prev) => (prev ? { ...prev, app: { ...prev.app, language } } : prev))
-    setSaveStatus({ state: 'saving', message: t('settings.autoSave.saving') })
+    setSaveStatus({ state: 'saving' })
     void window.electronAPI
       .setConfig({ app: { language } })
-      .then(() => setSaveStatus({ state: 'success', message: t('settings.autoSave.saved') }))
+      .then(() => setSaveStatus(null))
       .catch((error) => {
         console.error('Failed to persist app language:', error)
         const message = error instanceof Error ? error.message : t('common.unknownError')
@@ -283,7 +275,6 @@ export function useSettingsAutoSave(options: {
     latestConfigRef,
     isConfigLoading,
     saveStatus,
-    hasPendingChanges: originalConfig && hasPendingConfigChanges(config, originalConfig),
     setSaveStatus,
     clearAutoSaveTimer,
     flushAutoSave,

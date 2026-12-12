@@ -9,34 +9,27 @@ export type TestStatus = {
   message: string
 } | null
 
-export type SaveStatus = {
-  state: 'saving' | 'success' | 'error' | 'invalid'
-  message: string
-} | null
+export type SaveStatus = { state: 'saving' } | { state: 'error'; message: string } | null
 
 export function InlineFeedback({
   status,
   className = '',
   testId,
 }: {
-  status: TestStatus | SaveStatus
+  status: TestStatus
   className?: string
   testId?: string
 }) {
   if (!status) return null
 
-  const isSaveStatus = 'state' in status
-  const isSuccess = isSaveStatus ? status.state === 'success' : status.type === 'success'
-  const isSaving = isSaveStatus ? status.state === 'saving' : false
-  const isError = isSaveStatus
-    ? status.state === 'error' || status.state === 'invalid'
-    : status.type === 'error'
-
+  const isSuccess = status.type === 'success'
   return (
-    <Alert variant={isError ? 'destructive' : 'default'} className={className} data-testid={testId}>
-      {isSaving ? (
-        <div className="mt-0.5 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      ) : isSuccess ? (
+    <Alert
+      variant={isSuccess ? 'default' : 'destructive'}
+      className={className}
+      data-testid={testId}
+    >
+      {isSuccess ? (
         <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-500" />
       ) : (
         <XCircle className="h-4 w-4" />
@@ -58,6 +51,7 @@ export function SectionCard({
   title,
   desc,
   aside,
+  hint,
   children,
   className,
 }: {
@@ -65,13 +59,14 @@ export function SectionCard({
   title: string
   desc?: string
   aside?: ReactNode
+  hint?: string
   children: ReactNode
   className?: string
 }) {
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[16px] font-semibold">
+        <h2 title={hint} className="flex items-center gap-2 text-[16px] font-semibold">
           {icon}
           {title}
         </h2>

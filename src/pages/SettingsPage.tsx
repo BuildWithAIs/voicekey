@@ -1,17 +1,7 @@
 import { useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Keyboard,
-  Loader2,
-  Mic,
-  ScrollText,
-  SlidersHorizontal,
-  Sparkles,
-} from 'lucide-react'
+import { AlertTriangle, Keyboard, Mic, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { LOG_FILE_MAX_SIZE_MB, LOG_RETENTION_DAYS } from '@electron/shared/constants'
 import { normalizeLLMRefineConfig } from '@electron/shared/llm-config'
 import { HotkeySettings } from '@/components/HotkeySettings'
 import { LogViewerDialog } from '@/components/LogViewerDialog'
@@ -25,8 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
-import { isRefineConfigComplete } from './settings-config'
 import { AsrSection, useAsrModels } from './settings/AsrSection'
 import { LinuxIntegrationSection } from './settings/LinuxIntegrationSection'
 import { LlmRefineSection, type LlmRefineSectionHandle } from './settings/LlmRefineSection'
@@ -59,7 +47,6 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
     latestConfigRef,
     isConfigLoading,
     saveStatus,
-    hasPendingChanges,
     setSaveStatus,
     clearAutoSaveTimer,
     flushAutoSave,
@@ -74,7 +61,6 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
   const { models, patchMode, hostCapabilities } = useAsrModels()
 
   const normalizedRefine = normalizeLLMRefineConfig(config.llmRefine)
-  const canTestRefine = isRefineConfigComplete(normalizedRefine)
   const hotkeyValidationMessage =
     originalConfig && isHotkeyDirty(config.hotkey, originalConfig.hotkey)
       ? getHotkeyErrorMessage(config.hotkey)
@@ -83,14 +69,6 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
     originalConfig && isLlmRefineDirty(normalizedRefine, originalConfig.llmRefine)
       ? getRefineErrorMessage(normalizedRefine)
       : null
-  const asrHealthReady =
-    (config.asr.streamingEnabled ?? false)
-      ? Boolean(models.streaming.status?.ready)
-      : config.asr.classicModel === 'qwen3-asr'
-        ? Boolean(models['qwen3-asr'].status?.ready)
-        : Boolean(models.classic.status?.ready)
-  const streamingTwoPassReady = Boolean(models['qwen3-asr'].status?.ready)
-
   if (!isConfigLoading && !originalConfig) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-3">
@@ -104,9 +82,12 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
     )
   }
 
-  const failed = saveStatus?.state === 'error' || saveStatus?.state === 'invalid'
-  const saving = saveStatus?.state === 'saving' || (!failed && hasPendingChanges)
-  const StatusIcon = failed ? AlertTriangle : saving || isConfigLoading ? Loader2 : CheckCircle2
+  // Keep validation next to its field. Surface it in the header only on other tabs.
+  const saveError =
+    saveStatus?.state === 'error'
+      ? saveStatus.message
+      : (tab !== 'shortcuts' && hotkeyValidationMessage) ||
+        (tab !== 'text' && refineValidationMessage)
 
   return (
     <Tabs.Root
@@ -122,37 +103,15 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
           <h1 className="shrink-0 font-display text-[26px] font-bold tracking-tight">
             {t('settings.title')}
           </h1>
-          <span
-            role="status"
-            data-testid="save-status-card"
-            className={cn(
-              'flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground',
-              failed && 'text-destructive',
-            )}
-          >
-            <StatusIcon
-              className={cn(
-                'size-4 shrink-0',
-                (saving || isConfigLoading) && 'animate-spin',
-                saveStatus?.state === 'success' &&
-                  !saving &&
-                  'text-emerald-600 dark:text-emerald-400',
-              )}
-            />
-            <span className="max-h-16 overflow-auto wrap-anywhere">
-              {failed
-                ? saveStatus.message
-                : t(
-                    isConfigLoading
-                      ? 'common.loading'
-                      : saving
-                        ? 'settings.autoSave.saving'
-                        : saveStatus
-                          ? 'settings.autoSave.saved'
-                          : 'settings.autoSave.idle',
-                  )}
+          {saveError && (
+            <span
+              role="alert"
+              data-testid="save-status-card"
+              className="max-h-16 overflow-auto text-xs text-destructive wrap-anywhere"
+            >
+              {saveError}
             </span>
-          </span>
+          )}
         </div>
         <Tabs.List
           aria-label={t('settings.title')}
@@ -243,7 +202,6 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
           <div className="mt-4 border-t pt-4">
             <ToggleRow
               title={t('settings.autoLaunch')}
-              desc={t('settings.autoLaunchHelp')}
               checked={config.app.autoLaunch ?? false}
               onChange={(checked) =>
                 setConfig((prev) => ({ ...prev, app: { ...prev.app, autoLaunch: checked } }))
@@ -252,35 +210,7 @@ export default function SettingsPage({ initialTab = 'voice' }: { initialTab?: 'v
           </div>
         </SectionCard>
 
-        <SystemStatus
-          config={config}
-          asrHealthReady={asrHealthReady}
-          streamingTwoPassReady={streamingTwoPassReady}
-          canTestRefine={canTestRefine}
-          translateOutput={normalizedRefine.translateOutput}
-        />
-        <SectionCard
-          icon={<ScrollText className="h-[18px] w-[18px]" />}
-          title={t('settings.troubleshooting')}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 flex-[1_1_240px] text-xs leading-relaxed text-muted-foreground">
-              {t('settings.logsDescription', {
-                days: LOG_RETENTION_DAYS,
-                size: LOG_FILE_MAX_SIZE_MB,
-              })}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setLogDialogOpen(true)}
-              className="no-drag shrink-0 cursor-pointer"
-            >
-              <ScrollText className="h-4 w-4" />
-              {t('settings.viewLogs')}
-            </Button>
-          </div>
-        </SectionCard>
+        <SystemStatus onViewLogs={() => setLogDialogOpen(true)} />
       </Tabs.Content>
       <LogViewerDialog open={logDialogOpen} onOpenChange={setLogDialogOpen} />
     </Tabs.Root>

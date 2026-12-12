@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Info, RefreshCw } from 'lucide-react'
+import { Info, RefreshCw, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { TARGET_LANGUAGES } from '@electron/shared/constants'
-import type { AppConfig, UpdateInfo } from '@electron/shared/types'
+import type { UpdateInfo } from '@electron/shared/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { SectionCard } from './primitives'
 
-interface SystemStatusProps {
-  config: AppConfig
-  asrHealthReady: boolean
-  streamingTwoPassReady: boolean
-  canTestRefine: boolean
-  translateOutput: boolean
-}
-
-export function SystemStatus({
-  config,
-  asrHealthReady,
-  streamingTwoPassReady,
-  canTestRefine,
-  translateOutput,
-}: SystemStatusProps) {
+export function SystemStatus({ onViewLogs }: { onViewLogs: () => void }) {
   const { t } = useTranslation()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
@@ -33,10 +18,16 @@ export function SystemStatus({
     void window.electronAPI
       .getUpdateStatus()
       .then((info) => {
-        if (info) setUpdateInfo(info)
+        if (info?.hasUpdate) setUpdateInfo(info)
       })
       .catch((error) => console.error('Failed to load update status:', error))
   }, [])
+
+  useEffect(() => {
+    if (!updateInfo || updateInfo.hasUpdate || updateInfo.error) return
+    const timer = window.setTimeout(() => setUpdateInfo(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [updateInfo])
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true)
@@ -57,82 +48,28 @@ export function SystemStatus({
     }
   }
 
-  const streamingEnabled = config.asr.streamingEnabled ?? false
-  const qwen3Selected = !streamingEnabled && config.asr.classicModel === 'qwen3-asr'
-  const asrHealthStatus = t(
-    asrHealthReady
-      ? streamingEnabled
-        ? streamingTwoPassReady
-          ? 'settings.health.asrStreamingTwoPassReady'
-          : 'settings.health.asrStreamingReady'
-        : qwen3Selected
-          ? 'settings.health.asrQwen3Ready'
-          : 'settings.health.asrLocalReady'
-      : streamingEnabled
-        ? 'settings.health.asrStreamingMissing'
-        : qwen3Selected
-          ? 'settings.health.asrQwen3Missing'
-          : 'settings.health.asrLocalMissing',
-  )
-
-  const translationActive = config.translation.enabled || translateOutput
-  const activeTargetLanguage = TARGET_LANGUAGES.find(
-    (lang) => lang.value === config.translation.targetLanguage,
-  )
-  const translationModes = [
-    translateOutput ? t('settings.health.dictationTranslation') : null,
-    config.translation.enabled ? t('settings.health.selectedTextTranslation') : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const targetLanguageLabel = activeTargetLanguage
-    ? t(`settings.translation.languages.${activeTargetLanguage.value}`)
-    : config.translation.targetLanguage
-
   return (
-    <>
-      <SectionCard
-        icon={<Activity className="size-[18px]" />}
-        title={t('settings.connectionTitle')}
-      >
-        <div className="grid gap-4 min-[980px]:grid-cols-3 min-[980px]:divide-x">
-          <HealthItem
-            on={asrHealthReady}
-            title={t('settings.health.asr')}
-            status={asrHealthStatus}
-          />
-          <HealthItem
-            on={canTestRefine}
-            title={t('settings.health.refine')}
-            status={canTestRefine ? t('settings.health.refineOn') : t('settings.health.refineOff')}
-          />
-          <HealthItem
-            on={translationActive}
-            title={t('settings.health.translation')}
-            status={
-              translationActive
-                ? `${translationModes} → ${targetLanguageLabel}`
-                : t('settings.health.translationOff')
-            }
-          />
-        </div>
-      </SectionCard>
-      <SectionCard icon={<Info className="size-[18px]" />} title={t('settings.about')}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-[13px] font-semibold text-foreground">
-              {t('settings.version', { version: __APP_VERSION__ })}
-            </div>
-            {updateInfo?.hasUpdate ? (
-              <p className="mt-1 text-xs font-medium text-green-600 dark:text-green-500">
-                {t('settings.hasUpdate', { version: updateInfo.latestVersion })}
-              </p>
-            ) : updateInfo?.hasUpdate === false && !updateInfo.error ? (
-              <p className="mt-1 text-xs text-muted-foreground">{t('settings.noUpdate')}</p>
-            ) : updateInfo?.error ? (
-              <p className="mt-1 text-xs text-destructive">{t('settings.updateError')}</p>
-            ) : null}
+    <SectionCard icon={<Info className="size-[18px]" />} title={t('settings.about')}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[13px] font-semibold text-foreground">
+            {t('settings.version', { version: __APP_VERSION__ })}
           </div>
+          {updateInfo?.hasUpdate ? (
+            <p className="mt-1 text-xs font-medium text-green-600 dark:text-green-500">
+              {t('settings.hasUpdate', { version: updateInfo.latestVersion })}
+            </p>
+          ) : updateInfo?.hasUpdate === false && !updateInfo.error ? (
+            <p className="mt-1 text-xs text-muted-foreground">{t('settings.noUpdate')}</p>
+          ) : updateInfo?.error ? (
+            <p className="mt-1 text-xs text-destructive">{t('settings.updateError')}</p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onViewLogs}>
+            <ScrollText className="size-4" />
+            {t('settings.viewLogs')}
+          </Button>
           {updateInfo?.hasUpdate ? (
             <Button
               size="sm"
@@ -156,24 +93,7 @@ export function SystemStatus({
             </Button>
           )}
         </div>
-      </SectionCard>
-    </>
-  )
-}
-
-function HealthItem({ on, title, status }: { on: boolean; title: string; status: string }) {
-  return (
-    <div className="flex items-baseline gap-2">
-      <span
-        className={cn(
-          'size-2 shrink-0 rounded-full',
-          on ? 'bg-emerald-500' : 'bg-muted-foreground/40',
-        )}
-      />
-      <div>
-        <div className="text-sm font-medium">{title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{status}</div>
       </div>
-    </div>
+    </SectionCard>
   )
 }

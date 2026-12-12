@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Info, Monitor } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import type { AppConfig, LinuxIntegrationStatus } from '@electron/shared/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { SectionCard, type SaveStatus } from './primitives'
 import { AUTO_SAVE_DELAY_MS } from './useSettingsAutoSave'
 
@@ -78,8 +76,7 @@ export function LinuxIntegrationSection({
         prev ? { ...prev, hotkey: config.hotkey, translation: config.translation } : prev,
       )
       setStatus(await window.electronAPI.installLinuxIntegration())
-      setSaveStatus({ state: 'success', message: t('settings.autoSave.saved') })
-      toast.success(t('settings.linuxIntegration.installSuccess'))
+      setSaveStatus(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -92,7 +89,6 @@ export function LinuxIntegrationSection({
     setError(null)
     try {
       setStatus(await window.electronAPI.removeLinuxIntegration())
-      toast.success(t('settings.linuxIntegration.removeSuccess'))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -103,56 +99,36 @@ export function LinuxIntegrationSection({
   const ready = Boolean(
     status?.available && status.installed && status.connected && !status.needsRepair,
   )
-  const backendReady = ready || status?.session === 'x11'
+  if (!error && (!status || (status.session === 'x11' && !status.installed))) return null
 
   return (
     <SectionCard
       icon={<Monitor className="h-[18px] w-[18px]" />}
       title={t('settings.linuxIntegration.title')}
-      desc={t('settings.linuxIntegration.description')}
     >
       <div className="space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-foreground">
-              {status?.session === 'x11'
-                ? t('settings.linuxIntegration.x11Ready')
-                : ready
-                  ? t('settings.linuxIntegration.ready')
-                  : status?.installed
-                    ? t('settings.linuxIntegration.installedNeedsRepair')
-                    : t('settings.linuxIntegration.notInstalled')}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {t('settings.linuxIntegration.session', {
-                session: status ? t(`settings.linuxIntegration.sessions.${status.session}`) : '—',
-              })}
-            </p>
-          </div>
-          <span
-            className={cn(
-              'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold',
-              backendReady
-                ? 'bg-green-500/10 text-green-600 dark:text-green-500'
-                : 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+        {status?.available ? (
+          <p className="text-sm font-medium">
+            {t(
+              ready
+                ? 'settings.linuxIntegration.ready'
+                : status.installed
+                  ? 'settings.linuxIntegration.installedNeedsRepair'
+                  : 'settings.linuxIntegration.notInstalled',
             )}
-          >
-            {backendReady
-              ? t('settings.linuxIntegration.connected')
-              : t('settings.linuxIntegration.actionRequired')}
-          </span>
-        </div>
-
-        {status && !status.available && (
+          </p>
+        ) : status && !error ? (
           <Alert>
             <Info className="h-4 w-4" />
             <AlertDescription>
-              {status.session === 'x11'
-                ? t('settings.linuxIntegration.x11Fallback')
-                : t('settings.linuxIntegration.waylandUnsupported')}
+              {t(
+                status.session === 'x11'
+                  ? 'settings.linuxIntegration.x11Fallback'
+                  : 'settings.linuxIntegration.waylandUnsupported',
+              )}
             </AlertDescription>
           </Alert>
-        )}
+        ) : null}
 
         {status?.conflicts.length ? (
           <Alert variant="destructive">
@@ -170,7 +146,7 @@ export function LinuxIntegrationSection({
           </Alert>
         )}
 
-        {status?.configPath && (
+        {status?.available && status.configPath && (
           <div className="rounded-lg border bg-secondary/50 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               {t('settings.linuxIntegration.configPath')}
@@ -182,38 +158,40 @@ export function LinuxIntegrationSection({
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleInstall()}
-            disabled={
-              busy ||
-              saveStatus?.state === 'saving' ||
-              !status?.available ||
-              Boolean(status?.error) ||
-              Boolean(status?.conflicts.length)
-            }
-            className="no-drag cursor-pointer"
-          >
-            {busy
-              ? t('settings.linuxIntegration.working')
-              : status?.installed
-                ? t('settings.linuxIntegration.repair')
-                : t('settings.linuxIntegration.install')}
-          </Button>
-          {status?.installed && (
+        {status?.available && (
+          <div className="flex flex-wrap gap-2">
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={() => void handleRemove()}
-              disabled={busy || !status.available}
-              className="no-drag cursor-pointer text-muted-foreground"
+              onClick={() => void handleInstall()}
+              disabled={
+                busy ||
+                saveStatus?.state === 'saving' ||
+                !status?.available ||
+                Boolean(status?.error) ||
+                Boolean(status?.conflicts.length)
+              }
+              className="no-drag cursor-pointer"
             >
-              {t('settings.linuxIntegration.remove')}
+              {busy
+                ? t('settings.linuxIntegration.working')
+                : status?.installed
+                  ? t('settings.linuxIntegration.repair')
+                  : t('settings.linuxIntegration.install')}
             </Button>
-          )}
-        </div>
+            {status?.installed && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleRemove()}
+                disabled={busy || !status.available}
+                className="no-drag cursor-pointer text-muted-foreground"
+              >
+                {t('settings.linuxIntegration.remove')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </SectionCard>
   )

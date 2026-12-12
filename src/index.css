@@ -169,30 +169,11 @@ html.vk-theme-changing *::after {
 }
 
 /* ============================================================
-   重新设计：品牌化视觉工具类（声波 / 键帽 / 滚动条 / 渐变）
+   重新设计：品牌化视觉工具类（键帽 / 滚动条 / 渐变）
    ============================================================ */
 
 .tnum {
   font-variant-numeric: tabular-nums;
-}
-
-/* 声波动画 */
-.vk-wave {
-  display: flex;
-  align-items: center;
-  gap: 2.5px;
-  height: 100%;
-  width: 100%;
-}
-.vk-wave-bar {
-  flex: 1;
-  min-width: 2px;
-  border-radius: 999px;
-  background: currentColor;
-  height: var(--h, 60%);
-  transform: scaleY(0.42);
-  transform-origin: center;
-  opacity: 0.55;
 }
 
 /* 实体键帽 */
@@ -249,7 +230,7 @@ html.vk-theme-changing *::after {
 
 .vk-history-row {
   content-visibility: auto;
-  contain-intrinsic-size: 96px;
+  contain-intrinsic-size: auto 74px;
 }
 
 /* Warm paper HUD. Keep its chosen light palette independent of the settings theme. */
@@ -436,8 +417,7 @@ html.vk-theme-changing *::after {
   gap: 12px;
 }
 .achievement-home > header,
-.achievement-total,
-.achievement-retention {
+.achievement-total {
   flex-shrink: 0;
 }
 @media (min-width: 1000px) and (min-height: 680px) {

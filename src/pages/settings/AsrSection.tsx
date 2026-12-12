@@ -4,8 +4,6 @@ import {
   AlertTriangle,
   AudioLines,
   Check,
-  Clock3,
-  ShieldCheck,
   Download,
   FolderOpen,
   HardDrive,
@@ -15,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { MICROPHONE_INPUT } from '@electron/shared/constants'
 import { formatHostMemoryGiB } from '@electron/shared/host-capabilities'
 import type {
@@ -98,21 +97,29 @@ const ASR_MODEL_ORDER: readonly ASRModelKey[] = ['qwen3-asr', 'streaming', 'clas
 
 const ASR_MODE_META: Record<
   ASRModelKey,
-  { keyPrefix: 'qwen3Asr' | 'localAsr' | 'streamingAsr'; modelTag: string; icon: ReactNode }
+  {
+    keyPrefix: 'qwen3Asr' | 'localAsr' | 'streamingAsr'
+    modelTag: string
+    size: string
+    icon: ReactNode
+  }
 > = {
   'qwen3-asr': {
     keyPrefix: 'qwen3Asr',
-    modelTag: 'Qwen3-ASR-0.6B int8 · 941 MiB',
+    modelTag: 'Qwen3-ASR-0.6B int8',
+    size: '941 MiB',
     icon: <Sparkles className="h-4 w-4" />,
   },
   streaming: {
     keyPrefix: 'streamingAsr',
-    modelTag: 'X-ASR 480 ms · 586 MiB',
+    modelTag: 'X-ASR 480 ms',
+    size: '586 MiB',
     icon: <Activity className="h-4 w-4" />,
   },
   classic: {
     keyPrefix: 'localAsr',
-    modelTag: 'SenseVoiceSmall int8 · 229 MiB',
+    modelTag: 'SenseVoiceSmall int8',
+    size: '229 MiB',
     icon: <HardDrive className="h-4 w-4" />,
   },
 }
@@ -359,12 +366,9 @@ export function AsrSection({
             ? await window.electronAPI.downloadLocalASR()
             : await window.electronAPI.downloadStreamingASR()
       patchMode(mode, (prev) => ({ ...prev, status, progress: status.progress ?? null }))
-      if (status.ready) {
-        setAsrTestStatus({ type: 'success', message: t(`settings.${keyPrefix}.downloadComplete`) })
-      }
     } catch (error) {
       if (cancelledDownloadsRef.current.has(mode)) {
-        setAsrTestStatus({ type: 'success', message: t('settings.modelStorage.cancelled') })
+        toast.info(t('settings.modelStorage.cancelled'))
         return
       }
       const message = error instanceof Error ? error.message : t('common.unknownError')
@@ -447,7 +451,6 @@ export function AsrSection({
             : prev,
         )
       }
-      setAsrTestStatus({ type: 'success', message: t(`settings.${keyPrefix}.deleteComplete`) })
     } catch (error) {
       const message = error instanceof Error ? error.message : t('common.unknownError')
       setAsrTestStatus({
@@ -528,12 +531,7 @@ export function AsrSection({
       <SectionCard
         icon={<Mic className="size-[18px]" />}
         title={t('settings.recording')}
-        aside={
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock3 className="size-3.5" />
-            {t('settings.durationWarning')}
-          </span>
-        }
+        hint={t('settings.durationWarning')}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Label htmlFor="microphoneDevice">{t('settings.microphone.label')}</Label>
@@ -621,12 +619,7 @@ export function AsrSection({
       <SectionCard
         icon={<AudioLines className="size-[18px]" />}
         title={t('settings.asrConfig')}
-        aside={
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ShieldCheck className="size-4" />
-            {t('settings.descAsr')}
-          </span>
-        }
+        hint={t('settings.descAsr')}
         className="overflow-hidden p-0 min-[820px]:px-0"
       >
         {models[activeModelKey].status && !asrHealthReady ? (
@@ -696,7 +689,7 @@ function ModelCard({
   onDownloadQwen3: () => void
 }) {
   const { t } = useTranslation()
-  const { keyPrefix, modelTag, icon } = ASR_MODE_META[mode]
+  const { keyPrefix, modelTag, size, icon } = ASR_MODE_META[mode]
   const title = t(`settings.${keyPrefix}.title`)
   const ready = Boolean(state.status?.ready)
   const supported = state.status?.supported ?? true
@@ -715,7 +708,7 @@ function ModelCard({
     mode === 'streaming' && qwen3Ready
       ? t('settings.streamingAsr.helpTwoPass')
       : t(`settings.${keyPrefix}.help`)
-  const showLegacyNotice = mode === 'classic' && (hasFiles || selected)
+  const showLegacyNotice = mode === 'classic' && selected
 
   return (
     <div className={cn('px-4 py-4 min-[820px]:px-5', selected && 'bg-accent/50')}>
@@ -733,8 +726,11 @@ function ModelCard({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold">{title}</h3>
-              {mode === 'qwen3-asr' && (
+              <h3 title={modelTag} className="text-sm font-semibold">
+                {title}
+              </h3>
+              <span className="text-xs text-muted-foreground">{size}</span>
+              {mode === 'qwen3-asr' && !ready && (
                 <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-accent-foreground">
                   {t('settings.qwen3Asr.badge')}
                 </span>
@@ -748,22 +744,6 @@ function ModelCard({
             <p className="mt-1 text-[13px] leading-relaxed text-secondary-foreground dark:text-foreground/80">
               {helpText}
             </p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>{modelTag}</span>
-              {ready && (
-                <span className="flex items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'size-1.5 rounded-full',
-                      state.status?.runtimeState === 'ready'
-                        ? 'bg-emerald-500'
-                        : 'bg-muted-foreground/50',
-                    )}
-                  />
-                  {t(`settings.modelStorage.runtime.${state.status?.runtimeState ?? 'unloaded'}`)}
-                </span>
-              )}
-            </div>
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">

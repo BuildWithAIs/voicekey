@@ -53,13 +53,8 @@ export default function MainLayout({ children, currentRoute }: MainLayoutProps) 
             <span className="vk-brand-gradient grid h-9 w-9 place-items-center rounded-[11px] text-white shadow-[0_8px_18px_-8px_color-mix(in_oklch,var(--primary)_55%,transparent)]">
               <VMark className="h-5 w-5" />
             </span>
-            <span className="flex flex-col leading-tight">
-              <span className="font-display text-[15px] font-bold tracking-tight text-sidebar-foreground">
-                {t('app.name')}
-              </span>
-              <span className="mt-0.5 text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
-                {t('app.tagline')}
-              </span>
+            <span className="font-display text-base font-bold tracking-tight text-sidebar-foreground">
+              {t('app.name')}
             </span>
           </div>
 
@@ -92,9 +87,7 @@ export default function MainLayout({ children, currentRoute }: MainLayoutProps) 
 
           <div className="flex-1" />
 
-          {/* 版本 + 主题切换 */}
-          <div className="mt-3 flex items-center justify-between px-1">
-            <span className="font-mono text-[11px] text-muted-foreground">v{__APP_VERSION__}</span>
+          <div className="mt-3 flex px-2">
             <div className="no-drag flex items-center gap-0.5 rounded-full border bg-secondary p-0.5">
               <button
                 onClick={() => setTheme('light')}

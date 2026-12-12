@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Info, Keyboard, RefreshCw } from 'lucide-react'
+import { Info, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { HotkeyKeys } from '@/components/HotkeyKeys'
 import InteractiveCharts from '@/components/InteractiveCharts'
@@ -78,24 +78,25 @@ export default function HomePage() {
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-2">
-            <Keyboard className="h-4 w-4" />
             <HotkeyKeys value={effectivePtt} />
             {t('home.hero.holdToTalk')}
           </span>
           <Dialog>
             <DialogTrigger asChild>
-              <button className="inline-flex items-center gap-1.5 rounded-md p-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring">
-                {t('home.achievement.method')}
-                <Info className="h-3.5 w-3.5" />
+              <button
+                aria-label={t('home.achievement.method')}
+                title={t('home.achievement.method')}
+                className="rounded-md p-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Info className="size-4" />
               </button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>{t('home.achievement.method')}</DialogTitle>
-                <DialogDescription>{t('home.achievement.methodIntro')}</DialogDescription>
+                <DialogDescription>{t('home.achievement.methodCounts')}</DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-sm leading-6 text-muted-foreground">
-                <p>{t('home.achievement.methodCounts')}</p>
                 <p>{t('home.achievement.methodPeriod')}</p>
                 <p>{t('home.achievement.methodRetention')}</p>
               </div>
@@ -111,7 +112,7 @@ export default function HomePage() {
         >
           <span>{t('home.achievement.loadFailed')}</span>
           <Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="size-4" />
             {t('home.achievement.retry')}
           </Button>
         </div>
@@ -214,18 +215,9 @@ export default function HomePage() {
               </div>
             </div>
           </section>
-          {stats.activeDays === 0 && (
-            <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-              <ArrowUpRight className="h-4 w-4 text-primary" />
-              {t('home.achievement.empty')}
-            </p>
-          )}
           <div className="achievement-trends">
             <InteractiveCharts days={stats.days} />
           </div>
-          <p className="achievement-retention text-[11px] text-muted-foreground">
-            {t('home.achievement.retention')}
-          </p>
         </>
       )}
     </div>

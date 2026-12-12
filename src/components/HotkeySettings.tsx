@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Keyboard, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { getDefaultHotkeys } from '@electron/shared/constants'
 import type { HotkeyConfig } from '@electron/shared/types'
 import { Button } from '@/components/ui/button'
@@ -38,19 +37,12 @@ export function HotkeySettings({
     if (!validation.valid) {
       const message = getValidationMessage(validation.messageKey)
       setErrors((prev) => ({ ...prev, [key]: message }))
-      toast.error(
-        validation.messageKey === 'conflict'
-          ? t('hotkey.toast.conflict')
-          : t('hotkey.toast.invalid'),
-        { description: message },
-      )
       return
     }
 
     if (HOTKEY_KEYS.some((other) => other !== key && nextValue === config[other])) {
       const message = t('hotkey.toast.duplicateDesc')
       setErrors((prev) => ({ ...prev, [key]: message }))
-      toast.error(t('hotkey.toast.duplicate'), { description: message })
       return
     }
 
@@ -66,7 +58,6 @@ export function HotkeySettings({
       translateKey: defaults.TRANSLATE,
     })
     setErrors({})
-    toast.info(t('hotkey.toast.reset'), { duration: 1500 })
   }
 
   if (isLoading) {
@@ -84,7 +75,6 @@ export function HotkeySettings({
     <SectionCard
       icon={<Keyboard className="h-[18px] w-[18px]" />}
       title={t('hotkey.title')}
-      aside={<span className="text-xs text-muted-foreground">{t('hotkey.description')}</span>}
       className="py-0"
     >
       <div className="divide-y">
@@ -92,7 +82,6 @@ export function HotkeySettings({
           label={t('hotkey.pttLabel')}
           value={config.pttKey}
           onChange={(value) => handleHotkeyChange('pttKey', value)}
-          description={t('hotkey.pttHint')}
           hasError={Boolean(errors.pttKey)}
           errorMessage={errors.pttKey}
           allowModifierOnly
@@ -101,7 +90,6 @@ export function HotkeySettings({
           label={t('hotkey.settingsLabel')}
           value={config.toggleSettings}
           onChange={(value) => handleHotkeyChange('toggleSettings', value)}
-          description={t('hotkey.settingsHint')}
           hasError={Boolean(errors.toggleSettings)}
           errorMessage={errors.toggleSettings}
         />
@@ -109,7 +97,6 @@ export function HotkeySettings({
           label={t('hotkey.translateLabel')}
           value={config.translateKey}
           onChange={(value) => handleHotkeyChange('translateKey', value)}
-          description={t('hotkey.translateHint')}
           hasError={Boolean(errors.translateKey)}
           errorMessage={errors.translateKey}
         />

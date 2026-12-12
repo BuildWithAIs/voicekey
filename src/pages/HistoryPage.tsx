@@ -1,10 +1,9 @@
 import * as React from 'react'
-import { Clock, Copy, Mic, Search, SlidersHorizontal, Trash2, Type } from 'lucide-react'
+import { Copy, Mic, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { countCharacters } from '@electron/shared/constants'
 import type { HistoryCursor, HistoryItem } from '@electron/shared/types'
-import { VoiceWave } from '@/components/VoiceWave'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -101,7 +100,6 @@ export default function HistoryPage() {
         if (version !== requestVersionRef.current) return
         console.error('Failed to load history:', error)
         setLoadFailed(true)
-        toast.error(t('history.loadFailed'))
       })
       .finally(() => {
         if (version !== requestVersionRef.current) return
@@ -111,7 +109,7 @@ export default function HistoryPage() {
     return () => {
       requestVersionRef.current += 1
     }
-  }, [effectiveQuery, sortOrder, requestKey, t])
+  }, [effectiveQuery, sortOrder, requestKey])
 
   const loadMore = React.useCallback(async () => {
     if (!cursor || loadingMore) return
@@ -182,7 +180,6 @@ export default function HistoryPage() {
         setSelectedId((prev) => (prev === id ? null : prev))
         setTotal((prev) => Math.max(0, prev - 1))
         setTotalAll((prev) => Math.max(0, prev - 1))
-        toast.success(t('history.deleteSuccess'))
       } catch (error) {
         console.error('Failed to delete item:', error)
         toast.error(t('history.deleteFailed'))
@@ -202,7 +199,6 @@ export default function HistoryPage() {
       setCursor(null)
       setTotal(0)
       setTotalAll(0)
-      toast.success(t('history.clearSuccess'))
     } catch (error) {
       console.error('Failed to clear history:', error)
       toast.error(t('history.clearFailed'))
@@ -230,67 +226,46 @@ export default function HistoryPage() {
 
   return (
     <div className="mx-auto max-w-[1040px] px-8 py-7">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
-            <Clock className="h-3 w-3" />
-            {t('history.eyebrow')}
-          </span>
-          <h1 className="mt-2 font-display text-[27px] font-bold tracking-tight text-foreground">
-            {t('history.title')}
-          </h1>
-          <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-            <span>
-              {totalAll > 0
-                ? t('history.recordCount', {
-                    count: totalAll,
-                    formattedCount: formatNumber(totalAll),
-                  })
-                : t('history.empty')}
-            </span>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-[26px] font-bold tracking-tight">{t('history.title')}</h1>
+        {(totalAll > 0 || searchQuery) && (
+          <div className="flex max-w-full items-center gap-2">
+            <div className="relative w-60 min-w-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label={t('history.searchPlaceholder')}
+                placeholder={t('history.searchPlaceholder')}
+                className="h-9 pl-9"
+                value={searchQuery}
+                maxLength={200}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <Select value={sortOrder} onValueChange={(v) => setSortOrder(v as 'newest' | 'oldest')}>
+              <SelectTrigger className="h-9 w-[124px]">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+                  <SelectValue placeholder={t('history.sortPlaceholder')} />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">{t('history.sortNewest')}</SelectItem>
+                <SelectItem value="oldest">{t('history.sortOldest')}</SelectItem>
+              </SelectContent>
+            </Select>
             {totalAll > 0 && (
-              <>
-                <span className="h-1 w-1 rounded-full bg-muted-foreground/40" />
-                <span className="text-muted-foreground/70">{t('history.retention')}</span>
-              </>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={clearAll}
+                title={t('history.clearTitle')}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative w-60">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder={t('history.searchPlaceholder')}
-              className="h-9 pl-9"
-              value={searchQuery}
-              maxLength={200}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
           </div>
-          <Select value={sortOrder} onValueChange={(v) => setSortOrder(v as 'newest' | 'oldest')}>
-            <SelectTrigger className="h-9 w-[124px]">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-                <SelectValue placeholder={t('history.sortPlaceholder')} />
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="newest">{t('history.sortNewest')}</SelectItem>
-              <SelectItem value="oldest">{t('history.sortOldest')}</SelectItem>
-            </SelectContent>
-          </Select>
-          {totalAll > 0 && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={clearAll}
-              title={t('history.clearTitle')}
-              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
+        )}
       </div>
 
       {items.length === 0 ? (
@@ -302,9 +277,6 @@ export default function HistoryPage() {
             <h3 className="text-base font-semibold text-foreground">
               {totalAll === 0 ? t('history.emptyTitleNone') : t('history.emptyTitleNoMatch')}
             </h3>
-            <p className="mt-2 max-w-[280px] text-sm leading-relaxed text-muted-foreground">
-              {totalAll === 0 ? t('history.emptyDescNone') : t('history.emptyDescNoMatch')}
-            </p>
           </div>
         </div>
       ) : (
@@ -382,40 +354,31 @@ const HistoryRow = React.memo(
     return (
       <div
         data-history-row="true"
-        onClick={() => onSelect(item.id)}
         className={cn(
-          'vk-history-row group relative flex cursor-pointer gap-3 rounded-xl border bg-card p-3.5 shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md',
-          selected
-            ? 'border-primary ring-3 ring-primary/15'
-            : 'border-transparent hover:border-border',
+          'vk-history-row group flex items-center gap-2 rounded-xl border px-4 transition-colors',
+          selected ? 'border-primary/50 bg-accent/50' : 'bg-card hover:border-primary/30',
         )}
       >
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-foreground">
-          <Mic className="h-[17px] w-[17px]" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-[13.5px] leading-relaxed text-foreground">{item.text}</p>
-          <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span className="tnum inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
-              <Clock className="h-3 w-3" />
-              {time}
-            </span>
-            <span className="tnum inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
-              <span className="h-3 w-6 text-primary">
-                <VoiceWave bars={7} />
-              </span>
+        <button
+          type="button"
+          onClick={() => onSelect(item.id)}
+          aria-pressed={selected}
+          className="min-w-0 flex-1 cursor-pointer rounded-md py-3 text-left focus-visible:outline-ring"
+        >
+          <span className="line-clamp-2 text-sm leading-relaxed wrap-anywhere">{item.text}</span>
+          <span className="tnum mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span>{time}</span>
+            <span aria-hidden="true">·</span>
+            <span>
               {t('time.seconds', { count: seconds, formattedCount: formatNumber(seconds) })}
             </span>
-            <span className="tnum inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5">
-              <Type className="h-3 w-3" />
+            <span aria-hidden="true">·</span>
+            <span>
               {formatNumber(countCharacters(item.text))} {t('home.charUnit')}
             </span>
-          </div>
-        </div>
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="absolute right-2.5 top-2.5 flex gap-0.5 rounded-lg border bg-card p-0.5 opacity-0 shadow-md transition-opacity group-hover:opacity-100"
-        >
+          </span>
+        </button>
+        <div className="flex shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -480,31 +443,32 @@ function DetailPane({
 
   return (
     <div className="sticky top-0 flex max-h-[600px] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="border-b bg-gradient-to-b from-accent/60 to-transparent px-5 pb-4 pt-5">
-        <div className="mb-3.5 h-[34px] text-primary">
-          <VoiceWave bars={48} />
-        </div>
-        <div className="font-display text-[19px] font-semibold text-foreground">
-          {formatTime(item.timestamp)}
-        </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
+      <div className="flex items-center justify-between border-b px-5 py-3.5 text-sm">
+        <span className="text-muted-foreground">
           {dateLabel} · {weekday}
-        </div>
+        </span>
+        <span className="tnum font-medium">{formatTime(item.timestamp)}</span>
       </div>
       <div className="vk-scroll overflow-y-auto px-5 py-4">
-        <p className="text-sm leading-[1.8] text-foreground">{item.text}</p>
+        <p className="text-sm leading-[1.8] whitespace-pre-wrap text-foreground wrap-anywhere">
+          {item.text}
+        </p>
       </div>
-      <div className="grid grid-cols-3 gap-2 px-5 pb-4">
+      <div className="flex justify-between gap-2 px-5 pb-4">
         {[
           { value: formatNumber(chars), label: t('history.detail.chars') },
-          { value: `${seconds}s`, label: t('history.detail.duration') },
+          {
+            value: t('time.seconds', { count: seconds, formattedCount: formatNumber(seconds) }),
+            label: t('history.detail.duration'),
+          },
           { value: formatNumber(cpm), label: t('history.detail.speed') },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-lg bg-secondary px-1.5 py-2.5 text-center">
-            <div className="tnum font-display text-[17px] font-semibold text-foreground">
-              {stat.value}
-            </div>
-            <div className="mt-0.5 text-[10.5px] text-muted-foreground">{stat.label}</div>
+          <div
+            key={stat.label}
+            className="flex flex-wrap items-baseline gap-1 text-xs text-muted-foreground"
+          >
+            <span>{stat.label}</span>
+            <span className="tnum font-medium text-foreground">{stat.value}</span>
           </div>
         ))}
       </div>

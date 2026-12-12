@@ -18,7 +18,6 @@ interface HotkeyRecorderProps {
   value: string
   onChange: (value: string) => void
   label: string
-  description?: string
   disabled?: boolean
   hasError?: boolean
   errorMessage?: string
@@ -29,7 +28,6 @@ export function HotkeyRecorder({
   value,
   onChange,
   label,
-  description,
   disabled = false,
   hasError = false,
   errorMessage,
@@ -137,14 +135,11 @@ export function HotkeyRecorder({
     <div ref={recorderRef} className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-[1_1_230px]">
         <div className="text-sm font-medium">{label}</div>
-        <p
-          className={cn(
-            'mt-1 text-xs leading-relaxed text-muted-foreground',
-            hasError && 'text-destructive',
-          )}
-        >
-          {hasError ? errorMessage : description}
-        </p>
+        {hasError && (
+          <p role="alert" className="mt-1 text-xs text-destructive">
+            {errorMessage}
+          </p>
+        )}
       </div>
       <div className="ml-auto flex max-w-full items-center gap-3">
         <button

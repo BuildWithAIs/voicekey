@@ -41,9 +41,8 @@ export function UserDictionary({
   }
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-3 rounded-xl border bg-card p-4">
-        <h2 className="text-sm font-semibold">{t('dictionary.addHeading')}</h2>
+    <div className="space-y-6" aria-busy={disabled}>
+      <div className="space-y-2">
         <form
           className="flex gap-2"
           onSubmit={(event) => {
@@ -67,50 +66,44 @@ export function UserDictionary({
             {t('dictionary.add')}
           </Button>
         </form>
-        {error ? (
+        {error && (
           <p role="alert" className="text-xs text-destructive">
             {t(`dictionary.${error}`)}
           </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t('dictionary.entryHint')}</p>
         )}
-      </section>
+      </div>
 
-      <section className="space-y-3" aria-labelledby="dictionary-entries-heading">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="dictionary-entries-heading" className="text-sm font-semibold">
-            {t('dictionary.listHeading')}
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            {t('dictionary.count', { count: terms.length, max: USER_DICTIONARY_LIMITS.terms })}
-          </span>
-        </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-9 pr-10"
-            aria-label={t('dictionary.search')}
-            placeholder={t('dictionary.searchPlaceholder')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {query && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-1 top-1 h-8 w-8"
-              aria-label={t('dictionary.clearSearch')}
-              onClick={() => setQuery('')}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-        {search && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {t('dictionary.results', { count: visibleTerms.length })}
-          </p>
+      <section className="space-y-3" aria-label={t('dictionary.listHeading')}>
+        {(terms.length > 0 || query) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-medium" aria-live="polite">
+              {search && visibleTerms.length > 0
+                ? t('dictionary.results', { count: visibleTerms.length })
+                : t('dictionary.count', { count: terms.length, max: USER_DICTIONARY_LIMITS.terms })}
+            </h2>
+            <div className="relative w-60 max-w-full">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-9 pr-10"
+                aria-label={t('dictionary.search')}
+                placeholder={t('dictionary.searchPlaceholder')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-1 top-1 h-8 w-8"
+                  aria-label={t('dictionary.clearSearch')}
+                  onClick={() => setQuery('')}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          </div>
         )}
         {visibleTerms.length > 0 ? (
           <ul
@@ -142,9 +135,6 @@ export function UserDictionary({
             <BookOpen className="mb-1 h-7 w-7 text-muted-foreground/60" />
             <p className="text-sm font-medium">
               {t(search ? 'dictionary.noResults' : 'dictionary.empty')}
-            </p>
-            <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-              {search ? null : t('dictionary.emptyHint')}
             </p>
           </div>
         )}

@@ -127,6 +127,12 @@ export function LlmRefineSection({
   const [refineTestStatus, setRefineTestStatus] = useState<TestStatus>(null)
   const [connectingTokenDance, setConnectingTokenDance] = useState(false)
 
+  useEffect(() => {
+    if (refineTestStatus?.type !== 'success') return
+    const timer = window.setTimeout(() => setRefineTestStatus(null), 2500)
+    return () => window.clearTimeout(timer)
+  }, [refineTestStatus])
+
   const revealRequestIdRef = useRef(0)
   const validationCacheRef = useRef<RefineConnectionValidationCache>(new Map())
   const testInFlightRef = useRef(false)
@@ -205,7 +211,6 @@ export function LlmRefineSection({
       )
       setRefineTestStatus({ type: 'error', message })
       disableRefineDependentFeatures()
-      if (forFeatureEnable) toast.warning(message)
       return false
     }
 
@@ -237,10 +242,11 @@ export function LlmRefineSection({
 
       if (connectionChanged) return false
       if (result.ok) {
-        setRefineTestStatus({
-          type: 'success',
-          message: t('settings.result.refineConnectionSuccess'),
-        })
+        if (!forFeatureEnable)
+          setRefineTestStatus({
+            type: 'success',
+            message: t('settings.result.refineConnectionSuccess'),
+          })
         return true
       }
 
@@ -497,11 +503,7 @@ export function LlmRefineSection({
             </div>
           )}
         </div>
-        {builtInSpec ? (
-          <p className="mt-2 text-xs text-muted-foreground wrap-anywhere">
-            {t('settings.llmProviderHelp', { endpoint: activeConnection.endpoint })}
-          </p>
-        ) : (
+        {!builtInSpec && (
           <div className="mt-4 space-y-2">
             <Label htmlFor="customRefineEndpoint">{t('settings.refineEndpoint')}</Label>
             <Input
@@ -603,7 +605,8 @@ export function LlmRefineSection({
         icon={<Sparkles className="size-[18px]" />}
         title={t('settings.refineAndTranslation')}
         aside={
-          !canTestRefine && (
+          !canTestRefine &&
+          !refineValidationMessage && (
             <span className="text-xs text-accent-foreground">
               {t('settings.result.refineConfigBeforeEnable')}
             </span>

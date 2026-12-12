@@ -184,7 +184,9 @@ export default function InteractiveCharts({ days }: InteractiveChartsProps) {
                   ))}
                 {changeLabel}
               </div>
-              <p className="mt-1 text-muted-foreground">{t('home.analytics.vsPrevious')}</p>
+              {change !== null && (
+                <p className="mt-1 text-muted-foreground">{t('home.analytics.vsPrevious')}</p>
+              )}
             </div>
           )}
         </div>
