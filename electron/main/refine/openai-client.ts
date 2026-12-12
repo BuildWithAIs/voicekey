@@ -51,6 +51,7 @@ export async function requestChatCompletion(
   timeoutMs: number,
   extraHeaders?: Record<string, string>,
   provider?: LLMProvider,
+  signal?: AbortSignal,
 ): Promise<OpenAIResponse> {
   if (provider === 'anthropic') {
     const response = await axios.post<AnthropicResponse>(
@@ -78,6 +79,7 @@ export async function requestChatCompletion(
           'Content-Type': 'application/json',
         },
         timeout: timeoutMs,
+        signal,
         responseType: 'json',
         responseEncoding: 'utf8',
       },
@@ -101,6 +103,7 @@ export async function requestChatCompletion(
       ...extraHeaders,
     },
     timeout: timeoutMs,
+    signal,
     responseType: 'json',
     responseEncoding: 'utf8',
   })

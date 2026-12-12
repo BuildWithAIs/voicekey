@@ -365,7 +365,9 @@
     "injected": "已输入",
     "error": "错误",
     "errorFallback": "发生错误",
-    "loadingModel": "正在加载模型，录音已开始…"
+    "dismiss": "关闭",
+    "translated": "已翻译",
+    "loadingModel": "正在加载模型…"
   },
   "tray": {
     "settings": "设置",

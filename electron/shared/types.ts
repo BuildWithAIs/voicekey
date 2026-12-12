@@ -309,7 +309,9 @@ export const IPC_CHANNELS = {
 
   OVERLAY_UPDATE: 'overlay:update',
   OVERLAY_AUDIO_LEVEL: 'overlay:audio-level',
-  OVERLAY_IGNORE_MOUSE: 'set-ignore-mouse-events',
+  OVERLAY_READY: 'overlay:ready',
+  OVERLAY_HOVER: 'overlay:hover',
+  OVERLAY_BOUNDS: 'overlay:bounds',
 
   HISTORY_GET: 'history:get',
   HISTORY_SUMMARY: 'history:summary',
@@ -329,6 +331,11 @@ export const IPC_CHANNELS = {
 
 export type OverlayStatus = 'recording' | 'processing' | 'success' | 'error'
 export type OverlayProcessingStage = 'transcribing' | 'refining' | 'translating'
+
+export interface OverlayFrame extends OverlayState {
+  id: number
+  startedAt: number
+}
 
 export interface OverlayState {
   status: OverlayStatus

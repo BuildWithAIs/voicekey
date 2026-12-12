@@ -28,7 +28,7 @@ export async function registerGlobalHotkeys(
     if (pttPressed) return
     pttPressed = true
     const session = getCurrentSession()
-    if (session?.status === 'recording') return
+    if (session?.status === 'recording' || translator.isTranslating) return
     // The pressed latch already suppresses repeat events. Delaying this edge
     // discards the beginning of short utterances before capture even starts.
     void handleStartRecording()
@@ -47,6 +47,7 @@ export async function registerGlobalHotkeys(
 
   const openSettings = () => createSettingsWindow()
   const translate = () => {
+    if (getCurrentSession()) return
     console.log('[Hotkey] Translation hotkey triggered')
     void translator.translate()
   }

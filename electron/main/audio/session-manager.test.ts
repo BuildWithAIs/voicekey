@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   reload: vi.fn(),
   show: vi.fn(),
+  update: vi.fn(),
   error: vi.fn(),
   settings: vi.fn(),
   cancelLocal: vi.fn(async () => {}),
@@ -36,7 +37,7 @@ vi.mock('../window/settings', () => ({ createSettingsWindow: mocks.settings }))
 vi.mock('../window/overlay', () => ({
   showOverlay: mocks.show,
   hideOverlay: vi.fn(),
-  updateOverlay: vi.fn(),
+  updateOverlay: mocks.update,
   showErrorAndHide: mocks.error,
 }))
 vi.mock('../config-manager', () => ({
@@ -109,6 +110,22 @@ describe('recording ownership and cleanup', () => {
     mocks.streamingReady = false
     await handleStartRecording()
     expect(mocks.send).not.toHaveBeenCalled()
+  })
+  it('clears the loading hint when the recognizer is ready even before speech', async () => {
+    mocks.config.streamingEnabled = true
+    await handleStartRecording()
+    expect(mocks.show).toHaveBeenCalledWith({ status: 'recording', message: 'hud.loadingModel' })
+    expect(mocks.update).toHaveBeenCalledWith({ status: 'recording' })
+  })
+  it('does not return to recording if loading finishes after release', async () => {
+    mocks.config.streamingEnabled = true
+    mocks.start.mockImplementationOnce(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 200)),
+    )
+    await handleStartRecording()
+    await handleStopRecording()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.update).not.toHaveBeenCalledWith({ status: 'recording' })
   })
   it('cleans up a streaming session after microphone acquisition fails', async () => {
     mocks.config.streamingEnabled = true

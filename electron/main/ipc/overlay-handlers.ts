@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import { IPC_CHANNELS, type VoiceSession } from '../../shared/types'
 import { failRecordingSession } from '../audio/session-manager'
 import { t } from '../i18n'
-import { sendAudioLevel, setOverlayIgnoreMouseEvents } from '../window/overlay'
+import { sendAudioLevel, overlayReady, setOverlayBounds, setOverlayHover } from '../window/overlay'
 import { isFromBackgroundWindow } from './guards'
 
 const MAX_RENDERER_ERROR_LENGTH = 500
@@ -31,16 +31,16 @@ export function initOverlayHandlers(dependencies: OverlayHandlersDeps): void {
 }
 
 export function registerOverlayHandlers(): void {
-  ipcMain.on(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, (_event, level: number) => {
-    sendAudioLevel(level)
+  ipcMain.on(IPC_CHANNELS.OVERLAY_READY, (event) => overlayReady(event.sender))
+  ipcMain.on(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, (event, level: unknown) => {
+    if (isFromBackgroundWindow(event)) sendAudioLevel(level)
   })
-
-  ipcMain.on(
-    IPC_CHANNELS.OVERLAY_IGNORE_MOUSE,
-    (_event, ignore: boolean, options?: { forward?: boolean }) => {
-      setOverlayIgnoreMouseEvents(ignore, options)
-    },
-  )
+  ipcMain.on(IPC_CHANNELS.OVERLAY_BOUNDS, (event, id: unknown, bounds: unknown) => {
+    setOverlayBounds(event.sender, id, bounds)
+  })
+  ipcMain.on(IPC_CHANNELS.OVERLAY_HOVER, (event, id: unknown, hovered: unknown) => {
+    setOverlayHover(event.sender, id, hovered)
+  })
 
   ipcMain.on(IPC_CHANNELS.ERROR, (event, error: unknown, sessionId: unknown) => {
     if (!isFromBackgroundWindow(event) || sessionId !== deps.getCurrentSession()?.id) return

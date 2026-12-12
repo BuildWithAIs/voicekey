@@ -365,7 +365,9 @@
     "injected": "Inserted",
     "error": "Error",
     "errorFallback": "Something went wrong",
-    "loadingModel": "Loading model; audio is being captured…"
+    "dismiss": "Dismiss",
+    "translated": "Translated",
+    "loadingModel": "Loading model…"
   },
   "tray": {
     "settings": "Settings",

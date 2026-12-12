@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, LoaderCircle, Mic, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { OverlayProcessingStage, OverlayState } from '../../electron/shared/types'
+import type { OverlayFrame, OverlayProcessingStage } from '../../electron/shared/types'
 import { cn } from '../lib/utils'
 import { Waveform } from './Waveform'
 
@@ -11,128 +11,148 @@ const PROCESSING_LABELS: Record<OverlayProcessingStage, string> = {
   translating: 'hud.translating',
 }
 
-export function HUD() {
-  const { t } = useTranslation()
-  const [overlayState, setOverlayState] = useState<OverlayState>({ status: 'recording' })
-  const [audioLevel, setAudioLevel] = useState(0)
-  const transcriptRef = useRef<HTMLParagraphElement>(null)
+function elapsed(startedAt: number) {
+  return Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
+}
 
+function RecordingTime({ startedAt }: { startedAt: number }) {
+  const [seconds, setSeconds] = useState(() => elapsed(startedAt))
   useEffect(() => {
-    document.documentElement.classList.add('overlay-html')
-    return () => document.documentElement.classList.remove('overlay-html')
-  }, [])
+    const timer = window.setInterval(() => setSeconds(elapsed(startedAt)), 1000)
+    return () => window.clearInterval(timer)
+  }, [startedAt])
+  return (
+    <time className="hud-time" dateTime={`PT${seconds}S`}>
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+    </time>
+  )
+}
 
-  useEffect(() => {
-    const removeOverlayListener = window.electronAPI.onOverlayUpdate(setOverlayState)
-    const removeAudioListener = window.electronAPI.onAudioLevel(setAudioLevel)
-    return () => {
-      removeOverlayListener?.()
-      removeAudioListener?.()
-    }
-  }, [])
-
-  const { status, message, processingStage, transcript = '' } = overlayState
-  const isRecording = status === 'recording'
-  const isProcessing = status === 'processing'
-  const isError = status === 'error'
-  const hasTranscript = !isError && transcript.length > 0
-  const characters = Array.from(transcript)
-  // The model can revise its trailing text; this is a visual hint, not confidence data.
-  const tailStart = characters.length - (isRecording ? Math.min(6, characters.length) : 0)
-  const label = isRecording
-    ? t('hud.listening')
-    : isProcessing
-      ? message || t(processingStage ? PROCESSING_LABELS[processingStage] : 'hud.thinking')
-      : isError
-        ? t('hud.error')
-        : t('hud.injected')
-
+function Transcript({ text, live }: { text: string; live: boolean }) {
+  const ref = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
-    const element = transcriptRef.current
-    if (!element) return
-    if (isRecording || processingStage === 'transcribing') {
-      // Follow the newest words instead of clamping away the live end of a long utterance.
-      element.scrollTop = element.scrollHeight
-    } else if (status === 'success') {
-      element.scrollTop = 0
-    }
-  }, [transcript, isRecording, processingStage, status])
+    const element = ref.current
+    if (element && live) element.scrollTop = element.scrollHeight
+  }, [text, live])
+  return (
+    <p className="hud-transcript" ref={ref} dir="auto">
+      {text}
+      {live && <span className="hud-caret" aria-hidden="true" />}
+    </p>
+  )
+}
+
+function HUDCard({ frame }: { frame: OverlayFrame }) {
+  const { t } = useTranslation()
+  const { status, message, processingStage, transcript, id, startedAt } = frame
+  const recording = status === 'recording'
+  const processing = status === 'processing'
+  const error = status === 'error'
+  const success = status === 'success'
+  const preview = (recording || processing) && transcript
+  const label = recording
+    ? t('hud.listening')
+    : processing
+      ? message || t(processingStage ? PROCESSING_LABELS[processingStage] : 'hud.thinking')
+      : error
+        ? message || t('hud.errorFallback')
+        : message || t('hud.injected')
+  const action = t(error ? 'hud.dismiss' : 'hud.cancel')
+  const cardRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (!card || window.electronAPI.platform !== 'linux') return
+    // Linux lacks mouse forwarding. Keep only the visible surface interactive.
+    const observer = new ResizeObserver(() => {
+      window.electronAPI.setOverlayBounds(
+        id,
+        card.offsetLeft,
+        card.offsetTop,
+        card.offsetWidth,
+        card.offsetHeight,
+      )
+    })
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [id])
+  const hoveredRef = useRef(false)
+  const setHover = (next: boolean) => {
+    if (hoveredRef.current === next) return
+    hoveredRef.current = next
+    window.electronAPI.setOverlayHover(id, next)
+  }
 
   return (
-    <div className="pointer-events-none fixed inset-0 flex items-end justify-center pb-6">
-      <div
-        className={cn('hud-card pointer-events-auto', isError && 'hud-card-error')}
-        data-status={status}
-        onMouseEnter={() => window.electronAPI.setIgnoreMouseEvents(false)}
-        onMouseLeave={() => window.electronAPI.setIgnoreMouseEvents(true, { forward: true })}
-      >
-        <div className="flex min-h-7 items-center gap-2.5">
-          <span className="hud-status-icon" aria-hidden="true">
-            {isRecording && <Mic className="h-[18px] w-[18px]" strokeWidth={1.8} />}
-            {isProcessing && (
-              <LoaderCircle className="h-[18px] w-[18px] animate-spin motion-reduce:animate-none" />
-            )}
-            {status === 'success' && (
-              <span className="hud-success-icon">
-                <Check className="h-3 w-3" strokeWidth={2.5} />
-              </span>
-            )}
-            {isError && <AlertCircle className="h-[18px] w-[18px]" />}
-          </span>
-          <span className="hud-label min-w-0" role="status" aria-live="polite">
+    <div
+      className={cn('hud-card', (preview || (recording && message)) && 'hud-expanded')}
+      ref={cardRef}
+      data-status={status}
+      onMouseEnter={() => setHover(true)}
+      onMouseMove={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      {preview && (
+        <Transcript text={preview} live={recording || processingStage === 'transcribing'} />
+      )}
+      {recording && message && !preview && <p className="hud-note">{message}</p>}
+      <div className="hud-row">
+        <span className="hud-icon" aria-hidden="true">
+          {recording && <Mic size={17} strokeWidth={2.1} />}
+          {processing && (
+            <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" />
+          )}
+          {success && <Check size={16} strokeWidth={2.6} />}
+          {error && <AlertCircle size={19} />}
+        </span>
+        {recording ? (
+          <>
+            <span className="sr-only" role="status">
+              {label}
+            </span>
+            <Waveform />
+            <RecordingTime startedAt={startedAt} />
+          </>
+        ) : success && transcript ? (
+          <div className="hud-result" role="status">
+            <span className="sr-only">{label}</span>
+            <Transcript text={transcript} live={false} />
+          </div>
+        ) : (
+          <span className="hud-label" role={error ? 'alert' : 'status'}>
             {label}
           </span>
-          {isRecording && (
-            <div className="ml-1 min-w-0 flex-1 overflow-hidden" aria-hidden="true">
-              <Waveform
-                audioLevel={audioLevel}
-                barCount={hasTranscript ? 16 : 26}
-                className="h-5 gap-[3px]"
-                barClassName="hud-wave-bar w-[2px]"
-              />
-            </div>
-          )}
-          {status !== 'success' && (
-            <button
-              type="button"
-              onClick={() => window.electronAPI.cancelSession()}
-              className="hud-cancel ml-auto"
-              title={t('hud.cancel')}
-              aria-label={t('hud.cancel')}
-            >
-              <X className="h-4 w-4" strokeWidth={1.6} />
-            </button>
-          )}
-        </div>
-
-        {hasTranscript && (
-          <div className={cn('hud-transcript-wrap', isRecording && 'hud-transcript-live')}>
-            <p ref={transcriptRef} className="hud-transcript">
-              <span>{characters.slice(0, tailStart).join('')}</span>
-              {isRecording && (
-                <>
-                  <span className="hud-transcript-tail">
-                    {characters.slice(tailStart).join('')}
-                  </span>
-                  <span className="hud-caret" aria-hidden="true" />
-                </>
-              )}
-            </p>
-          </div>
         )}
-
-        {isRecording && message ? (
-          <p className="mt-2 text-xs text-muted-foreground" role="status">
-            {message}
-          </p>
-        ) : null}
-
-        {isError && (
-          <p className="hud-error-message" role="alert">
-            {message || t('hud.errorFallback')}
-          </p>
+        {!success && (
+          <button
+            type="button"
+            className="hud-cancel"
+            title={action}
+            aria-label={action}
+            onClick={() => void window.electronAPI.cancelSession(id)}
+          >
+            <X size={16} />
+          </button>
         )}
       </div>
     </div>
   )
+}
+
+export function HUD() {
+  const [frame, setFrame] = useState<OverlayFrame | null>(null)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.classList.add('overlay-html')
+    const syncTheme = (event: StorageEvent) => {
+      if (event.key === 'vk-theme') root.classList.toggle('dark', event.newValue === 'dark')
+    }
+    window.addEventListener('storage', syncTheme)
+    return () => {
+      root.classList.remove('overlay-html')
+      window.removeEventListener('storage', syncTheme)
+    }
+  }, [])
+  useEffect(() => window.electronAPI.onOverlayUpdate(setFrame), [])
+
+  return <div className="hud-anchor">{frame && <HUDCard key={frame.id} frame={frame} />}</div>
 }

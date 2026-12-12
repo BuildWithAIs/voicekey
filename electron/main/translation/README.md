@@ -1,7 +1,7 @@
 # Translation Module
 
-- `translator.ts` — Core translation/polishing service: captures selected text via the platform clipboard shortcut, sends it as a JSON `selected_text` value with a language-neutral translation prompt and the shared target language, and replaces the selection via a plain-text paste (clipboard save/restore). Direct DeepSeek translation uses low-effort thinking for fidelity and idiomatic expression; other providers retain their reasoning-disable settings. Omarchy/Hyprland follows its universal clipboard convention (`Ctrl+C/V` for GUI apps, `Ctrl/Shift+Insert` for terminals); other platforms keep the native keyboard backend.
-- `translator.test.ts` — Covers DeepSeek Flash, Anthropic, and OpenRouter Haiku 5.5 translation through the shared HTTP client, provider-specific reasoning settings, selected-text JSON escaping, plain-text replacement, and clipboard restoration for rich text, empty clipboards and failed reads.
+- `translator.ts` — Core translation/polishing service: captures selected text via the platform clipboard shortcut, sends it as a JSON `selected_text` value with a language-neutral translation prompt and the shared target language, and replaces the selection via a plain-text paste (clipboard save/restore). HUD cancellation aborts the HTTP request and prevents a late response from triggering paste. Direct DeepSeek translation uses low-effort thinking for fidelity and idiomatic expression; other providers retain their reasoning-disable settings. Omarchy/Hyprland follows its universal clipboard convention (`Ctrl+C/V` for GUI apps, `Ctrl/Shift+Insert` for terminals); other platforms keep the native keyboard backend.
+- `translator.test.ts` — Covers DeepSeek Flash, Anthropic, and OpenRouter Haiku 5.5 translation through the shared HTTP client, provider-specific reasoning settings, selected-text JSON escaping, plain-text replacement, and clipboard restoration for rich text, empty clipboards and failed reads. Also checks cancellation during selection, request and paste preparation.
 - `translation-evaluation.json` — Synthetic live DeepSeek Flash comparison: 67 distinct cases across all ten targets and 48 additional repeated requests per variant. Records baseline/candidate settings, prompt hashes, source text, responses, mechanical checks, and evaluation limits; contains no credentials and is not loaded at runtime.
 
 The prompt uses one API request and asks for a final native-language expression check without exposing drafts. Direct DeepSeek translation enables low-effort thinking; dictation processing keeps its existing settings. The recorded sample shows more reliable protected-content and uncertainty handling, with a modest increase in API latency. Most ordinary baseline translations were already good, and context-sensitive jargon may still sound literal; mechanical checks do not certify native fluency.
@@ -17,10 +17,11 @@ Translator.translate()
   → requestChatCompletion (LLM API)
   → confirm selected text still matches original
   → atomically write translated/polished text as plain text
+  → check cancellation and hide the HUD
   → simulatePaste (Ctrl+V) → replaces selection in GUI apps
   → wait for GUI paste to consume clipboard
-  → restoreClipboard
   → overlay feedback
+  → restoreClipboard (finally, including cancellation and errors)
 ```
 
 ## Design Decision: Direct Replacement
@@ -40,5 +41,5 @@ Before both copy and paste, the module uses a temporary clipboard sentinel to de
 - `refine/openai-client.ts` — `requestChatCompletion`, `extractMessageContent`
 - `shared/llm-config.ts` — provider-specific endpoint selection and reasoning-disable parameters, including Anthropic Messages and OpenRouter Haiku 5.5
 - `shared/constants.ts` — `buildTranslationSystemPrompt`, language-neutral rules for idiomatic expression, source tone, uncertainty, fragments, and protected content without fixed language-pair examples; `OPENAI_CHAT`
-- `window/overlay.ts` — `showOverlay`, `updateOverlay`, `hideOverlay`
+- `window/overlay.ts` — `showOverlay`, `hideOverlay`
 - `config-manager.ts` — `getLLMRefineConfig`, `getTranslationConfig`

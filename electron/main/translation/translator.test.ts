@@ -4,6 +4,7 @@ import { clipboard } from 'electron'
 import { captureClipboard, restoreClipboard } from '../platform/clipboard'
 import { normalizeLLMRefineConfig } from '../../shared/llm-config'
 import { buildTranslationSystemPrompt } from '../../shared/constants'
+import { showOverlay } from '../window/overlay'
 import { Translator } from './translator'
 
 const mocks = vi.hoisted(() => ({
@@ -58,6 +59,7 @@ vi.mock('../platform/native-keyboard', () => ({
 describe('selected-text translation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.clearAllMocks()
     mocks.clipboardText = 'original clipboard'
     mocks.clipboardHtml = ''
     mocks.pastedText = ''
@@ -157,6 +159,55 @@ describe('selected-text translation', () => {
       expect(mocks.clipboardText).toBe('original clipboard')
     },
   )
+
+  it.each([50, 270, 410, 640])('cancels at %i ms without replacing selected text', async (ms) => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({
+      data: { choices: [{ message: { content: 'Result' } }] },
+    })
+    const translator = new Translator({
+      getRefineConfig: () =>
+        normalizeLLMRefineConfig({
+          provider: 'deepseek',
+          deepseek: { apiKey: 'test-key', model: 'deepseek-flash' },
+        }),
+      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
+    })
+    const pending = translator.translate()
+    await vi.advanceTimersByTimeAsync(ms)
+    translator.cancel()
+    await vi.runAllTimersAsync()
+    await pending
+    expect(mocks.pastedText).toBe('')
+    expect(mocks.clipboardText).toBe('original clipboard')
+    expect(showOverlay).toHaveBeenCalledOnce()
+    if (ms < 380) expect(post).not.toHaveBeenCalled()
+    else expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true)
+    expect(translator.isTranslating).toBe(false)
+  })
+
+  it('ignores an API response that arrives after cancellation', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      return { data: { content: [{ type: 'text', text: 'Late result' }] } }
+    })
+    const translator = new Translator({
+      getRefineConfig: () =>
+        normalizeLLMRefineConfig({
+          provider: 'anthropic',
+          anthropic: { apiKey: 'test-key', model: 'claude-haiku-5-5' },
+        }),
+      getTranslationConfig: () => ({ enabled: true, targetLanguage: 'english' }),
+    })
+    const pending = translator.translate()
+    await vi.advanceTimersByTimeAsync(400)
+    translator.cancel()
+    expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true)
+    await vi.runAllTimersAsync()
+    await pending
+    expect(mocks.pastedText).toBe('')
+    expect(mocks.clipboardText).toBe('original clipboard')
+    expect(showOverlay).toHaveBeenCalledOnce()
+  })
 
   it('encodes quotes, newlines, code, and instruction-like text inside the selected-text value', async () => {
     mocks.selectedText =

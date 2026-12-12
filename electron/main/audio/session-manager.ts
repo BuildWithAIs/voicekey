@@ -184,10 +184,10 @@ export async function handleStartRecording(): Promise<void> {
     lowVolumeMode: asrConfig.lowVolumeMode ?? false,
   }
   console.log('[Audio:Session] Recording started', { sessionId, asrMode })
+  const loadingModel = asrMode === 'streaming' && model.runtimeState !== 'ready'
   showOverlay({
     status: 'recording',
-    message:
-      asrMode === 'streaming' && model.runtimeState !== 'ready' ? t('hud.loadingModel') : undefined,
+    message: loadingModel ? t('hud.loadingModel') : undefined,
   })
   try {
     // Main owns the hard duration limit, even if renderer timers are throttled.
@@ -208,12 +208,24 @@ export async function handleStartRecording(): Promise<void> {
           })
         },
         onError: (error) => failRecordingSession(sessionId, error.message),
-      }).catch((error: unknown) =>
-        failRecordingSession(
-          sessionId,
-          error instanceof Error ? error.message : t('errors.startFailed'),
-        ),
-      )
+      })
+        .then(() => {
+          const session = currentSession
+          if (
+            loadingModel &&
+            session?.id === sessionId &&
+            session.status === 'recording' &&
+            !session.transcription
+          ) {
+            updateOverlay({ status: 'recording' })
+          }
+        })
+        .catch((error: unknown) =>
+          failRecordingSession(
+            sessionId,
+            error instanceof Error ? error.message : t('errors.startFailed'),
+          ),
+        )
     }
     const payload: RecordingStartPayload = {
       sessionId,

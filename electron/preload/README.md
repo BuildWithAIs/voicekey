@@ -21,7 +21,9 @@ Electron 预加载脚本目录，作为主进程与渲染进程之间的安全�
 - `sendStreamingAudioFrame(payload)` / `sendStreamingAudioEnd(payload)` - 按序发送 Float32 PCM 帧，并在 worklet flush 后发送流式会话结束标记。
 - `sendAudioLevel(level)` - 向 HUD 同步实时音量。
 - `sendError(error, sessionId)` - 上报带会话身份的录音错误。
-- `cancelSession()` - 取消当前会话。
+- `onOverlayUpdate(callback)` - 订阅后通知主进程 HUD 已就绪，隐藏时收到 `null`。
+- `setOverlayHover(id, hovered)` / `setOverlayBounds(id, x, y, width, height)` - 同步悬停状态和 Linux 上的卡片范围。
+- `cancelSession(id)` - 取消当前浮窗对应的录音或选中文本翻译，出错时仅关闭提示。
 - `stopSession({ sessionId, reason })` - 录音窗口报告麦克风流意外结束或时长上限，由主进程核验会话与来源后停录。
 
 ## 其他 API

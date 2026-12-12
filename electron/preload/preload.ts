@@ -16,7 +16,7 @@ import {
   type LocalASRStatus,
   type LogEntryPayload,
   type LogTailOptions,
-  type OverlayState,
+  type OverlayFrame,
   type RecordingStartPayload,
   type RecordingStopPayload,
   type RecordingStopRequest,
@@ -89,7 +89,7 @@ const electronAPI = {
   stopSession: (request: RecordingStopRequest): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_STOP, request),
   getSessionStatus: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STATUS),
-  cancelSession: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_SESSION),
+  cancelSession: (id: number): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_SESSION, id),
   onStartRecording: (callback: (payload: RecordingStartPayload) => void) =>
     subscribe(IPC_CHANNELS.SESSION_START, callback),
   onStopRecording: (callback: (payload: RecordingStopPayload) => void) =>
@@ -117,12 +117,18 @@ const electronAPI = {
   },
 
   // Overlay HUD
-  onOverlayUpdate: (callback: (state: OverlayState) => void) =>
-    subscribe(IPC_CHANNELS.OVERLAY_UPDATE, callback),
+  onOverlayUpdate: (callback: (frame: OverlayFrame | null) => void) => {
+    const unsubscribe = subscribe(IPC_CHANNELS.OVERLAY_UPDATE, callback)
+    ipcRenderer.send(IPC_CHANNELS.OVERLAY_READY)
+    return unsubscribe
+  },
   onAudioLevel: (callback: (level: number) => void) =>
     subscribe(IPC_CHANNELS.OVERLAY_AUDIO_LEVEL, callback),
-  setIgnoreMouseEvents: (ignore: boolean, options?: { forward?: boolean }) => {
-    ipcRenderer.send(IPC_CHANNELS.OVERLAY_IGNORE_MOUSE, ignore, options)
+  setOverlayBounds: (id: number, x: number, y: number, width: number, height: number) => {
+    ipcRenderer.send(IPC_CHANNELS.OVERLAY_BOUNDS, id, { x, y, width, height })
+  },
+  setOverlayHover: (id: number, hovered: boolean) => {
+    ipcRenderer.send(IPC_CHANNELS.OVERLAY_HOVER, id, hovered)
   },
 
   // History

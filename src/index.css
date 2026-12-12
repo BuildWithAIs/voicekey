@@ -233,161 +233,190 @@ html.vk-theme-changing *::after {
   contain-intrinsic-size: auto 74px;
 }
 
-/* Warm paper HUD. Keep its chosen light palette independent of the settings theme. */
+/* The window is transparent. Keep the controls anchored while live text grows upward. */
+.hud-anchor {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 24px 22px;
+  pointer-events: none;
+}
 .hud-card {
-  --hud-paper: oklch(0.994 0.003 83);
-  --hud-ink: oklch(0.26 0.014 60);
-  --hud-muted: oklch(0.45 0.02 62);
-  --hud-border: oklch(0.915 0.006 80);
-  --hud-amber: oklch(0.59 0.12 70);
-  color-scheme: light;
-  width: 400px;
-  max-width: calc(100% - 48px);
-  padding: 12px 16px;
-  border: 1px solid var(--hud-border);
-  border-radius: 14px;
-  background: var(--hud-paper);
-  color: var(--hud-ink);
+  --hud-accent: #e27808;
+  --hud-ok: #16805f;
+  --hud-alert: #c64334;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklch, var(--foreground) 12%, transparent);
+  border-radius: 24px;
+  color: var(--foreground);
+  background: var(--background);
   box-shadow:
-    0 8px 20px -8px rgb(53 43 28 / 18%),
-    0 2px 5px rgb(53 43 28 / 4%);
+    0 6px 18px -4px rgb(30 23 15 / 20%),
+    0 1px 4px rgb(30 23 15 / 9%);
+  animation: hud-enter 150ms ease-out;
 }
-
-.hud-status-icon {
+.dark .hud-card {
+  --hud-accent: #ffad43;
+  --hud-ok: #64d9ad;
+  --hud-alert: #ff9586;
+  background: var(--card);
+  box-shadow:
+    0 6px 18px -4px rgb(0 0 0 / 35%),
+    0 1px 4px rgb(0 0 0 / 17%);
+}
+.hud-card[data-status='recording'] {
+  width: 268px;
+}
+.hud-card.hud-expanded {
+  width: 100%;
+  border-radius: 19px;
+  padding: 12px 14px 9px;
+}
+.hud-row {
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  color: var(--hud-amber);
+  min-width: 0;
+  gap: 10px;
+  min-height: 30px;
 }
-
-.hud-label {
-  color: var(--hud-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.hud-success-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
+.hud-icon,
+.hud-cancel {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
   border-radius: 50%;
-  background: var(--hud-amber);
+}
+.hud-icon {
+  color: var(--hud-accent);
+  background: color-mix(in oklch, currentColor 12%, transparent);
+}
+.hud-card[data-status='recording'] .hud-icon {
+  background: linear-gradient(145deg, #ffa71c, #e16b00);
   color: white;
 }
-
-.hud-wave-bar {
-  background: var(--hud-muted);
-}
-
-.hud-wave-bar:nth-child(-n + 4) {
-  background: var(--hud-amber);
-}
-
-.hud-cancel {
+.hud-wave {
+  flex: 1;
   display: flex;
-  flex-shrink: 0;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  color: var(--hud-muted);
+  height: 25px;
+  margin: 0 3px;
+}
+.hud-wave i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--hud-accent);
+  transition:
+    transform 65ms linear,
+    opacity 65ms linear;
+}
+.hud-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 550;
+}
+.hud-label,
+.hud-note {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  max-height: 100px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.hud-label {
+  margin-right: 4px;
+}
+.hud-note {
+  max-height: 60px;
+  color: var(--secondary-foreground);
+  margin: 0 3px 8px;
+}
+.hud-cancel {
+  margin-left: auto;
+  color: var(--secondary-foreground);
+  background: var(--secondary);
   cursor: pointer;
   transition: background-color 120ms;
 }
-
 .hud-cancel:hover,
 .hud-cancel:focus-visible {
-  background: oklch(0.95 0.012 80);
-  color: var(--hud-ink);
+  color: var(--foreground);
+  background: var(--border);
 }
-
 .hud-cancel:focus-visible {
-  outline: 2px solid var(--hud-amber);
+  outline: 2px solid var(--hud-accent);
   outline-offset: 2px;
 }
-
-.hud-transcript-wrap {
-  margin-top: 10px;
-  padding-left: 12px;
-  border-left: 2px solid var(--hud-border);
-}
-
-.hud-transcript-live {
-  border-left-color: var(--hud-amber);
-}
-
-.hud-transcript,
-.hud-error-message {
-  max-height: 44px;
+.hud-transcript {
+  max-height: 66px;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   scrollbar-width: thin;
-  scrollbar-color: var(--hud-border) transparent;
-  font-size: 14px;
+  scrollbar-color: var(--border) transparent;
+  font-size: 15px;
   line-height: 22px;
 }
-
-.hud-transcript-tail {
-  color: var(--hud-muted);
+.hud-expanded > .hud-transcript {
+  margin: 0 3px 10px;
+  padding-right: 3px;
 }
-
 .hud-caret {
   display: inline-block;
-  width: 1.5px;
-  height: 14px;
-  margin-left: 3px;
+  width: 2px;
+  height: 15px;
+  margin-left: 2px;
   vertical-align: -2px;
-  border-radius: 1px;
-  background: var(--hud-amber);
+  background: var(--hud-accent);
   animation: hud-caret 1s ease-in-out infinite;
 }
-
-.hud-card-error .hud-status-icon,
-.hud-card-error .hud-label {
-  color: oklch(0.5 0.16 30);
+.hud-card[data-status='error'] {
+  border-radius: 18px;
 }
-
-.hud-error-message {
-  margin-top: 8px;
-  color: var(--hud-muted);
-  font-size: 12px;
+.hud-card[data-status='error'] .hud-icon {
+  color: var(--hud-alert);
 }
-
+.hud-card[data-status='success'] .hud-icon {
+  color: var(--hud-ok);
+}
 .hud-card[data-status='success'] {
-  animation: hud-dismiss 180ms ease-in 1600ms forwards;
+  padding-right: 16px;
+  border-radius: 18px;
 }
-
-@keyframes hud-dismiss {
-  to {
+.hud-result {
+  min-width: 0;
+}
+.hud-result .hud-transcript {
+  max-height: 88px;
+}
+@keyframes hud-enter {
+  from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(5px) scale(0.985);
   }
 }
-
 @keyframes hud-caret {
-  0%,
-  100% {
-    opacity: 1;
-  }
   50% {
-    opacity: 0.25;
+    opacity: 0.2;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
+  .hud-card,
   .hud-caret {
     animation: none;
   }
-  .hud-card[data-status='success'] {
-    animation: none;
-  }
+  .hud-wave i,
   .hud-cancel {
     transition: none;
   }

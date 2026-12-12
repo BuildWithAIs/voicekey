@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  translating: false,
   key: 'Command+Alt',
   session: null as { id: string; status: string } | null,
   start: vi.fn(),
@@ -36,7 +37,14 @@ vi.mock('../config-manager', () => ({
 }))
 vi.mock('../hotkey-manager', () => ({ hotkeyManager: { register: vi.fn() } }))
 vi.mock('../window', () => ({ createSettingsWindow: vi.fn() }))
-vi.mock('../translation/translator', () => ({ translator: { translate: vi.fn() } }))
+vi.mock('../translation/translator', () => ({
+  translator: {
+    translate: vi.fn(),
+    get isTranslating() {
+      return mocks.translating
+    },
+  },
+}))
 vi.mock('../platform/hyprland-integration', () => ({
   hyprlandIntegration: { isActiveSession: () => false },
 }))
@@ -61,6 +69,7 @@ describe('native push-to-talk hold lifecycle', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    mocks.translating = false
     mocks.key = 'Command+Alt'
     mocks.session = null
     mocks.start.mockImplementation(() => {
@@ -74,6 +83,19 @@ describe('native push-to-talk hold lifecycle', () => {
     ioHookManager.removeAllListeners()
     ioHookManager.stop()
     vi.useRealTimers()
+  })
+
+  it('does not replace a selection translation HUD with a recording on key repeat', async () => {
+    mocks.translating = true
+    await registerGlobalHotkeys()
+    down(3675)
+    down(56)
+    mocks.translating = false
+    down(56)
+    expect(mocks.start).not.toHaveBeenCalled()
+    up(56)
+    down(56)
+    expect(mocks.start).toHaveBeenCalledOnce()
   })
 
   it('keeps Command+Option recording through extra modifiers and stops on a required release', async () => {

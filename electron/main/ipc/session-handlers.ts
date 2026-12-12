@@ -12,6 +12,7 @@ import {
 import { recordingStopped } from '../audio/session-manager'
 import { t } from '../i18n'
 import { showNotification } from '../notification'
+import { handleOverlayCancel } from '../window/overlay'
 import { isFromBackgroundWindow } from './guards'
 
 // Classic capture submits a single final file; sessions use opaque UUIDs.
@@ -162,5 +163,7 @@ export function registerSessionHandlers(): void {
     })
   })
 
-  ipcMain.handle(IPC_CHANNELS.CANCEL_SESSION, () => deps.handleCancelSession())
+  ipcMain.handle(IPC_CHANNELS.CANCEL_SESSION, (event, id: unknown) =>
+    handleOverlayCancel(event.sender, id, deps.handleCancelSession),
+  )
 }

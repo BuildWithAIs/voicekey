@@ -4,7 +4,6 @@ import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 import { RECORDING } from '../../shared/constants'
 import { t } from '../i18n'
-import { hideOverlay, updateOverlay } from '../window/overlay'
 
 const runFfmpeg = promisify(execFile)
 
@@ -21,9 +20,7 @@ function getFfmpegPath(): string {
     return app.isPackaged ? path.replace('app.asar', 'app.asar.unpacked') : path
   } catch (error) {
     console.error('[Audio:Converter] Failed to initialize FFmpeg:', error)
-    updateOverlay({ status: 'error', message: t('errors.ffmpegInitFailed') })
-    setTimeout(() => hideOverlay(), 2000)
-    throw error
+    throw new Error(t('errors.ffmpegInitFailed'), { cause: error })
   }
 }
 

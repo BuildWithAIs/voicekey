@@ -35,6 +35,7 @@ import {
 import { RefineService } from './refine'
 import { getStreamingASRStatus, warmStreamingASR } from './streaming-asr-manager'
 import { textInjector } from './text-injector'
+import { translator } from './translation/translator'
 import { createTray, refreshLocalizedUi } from './tray'
 import { UpdaterManager } from './updater-manager'
 import {
@@ -205,7 +206,10 @@ app.whenReady().then(async () => {
       handleAudioChunk,
       handleStreamingAudioFrame,
       handleStreamingAudioEnd,
-      handleCancelSession,
+      handleCancelSession: async () => {
+        if (translator.isTranslating) translator.cancel()
+        else await handleCancelSession()
+      },
       getCurrentSession,
     },
     overlay: {

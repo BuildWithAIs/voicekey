@@ -24,7 +24,7 @@ import {
   requestChatCompletion,
   type ChatCompletionPayload,
 } from '../refine/openai-client'
-import { showOverlay } from '../window/overlay'
+import { hideOverlay, showOverlay } from '../window/overlay'
 
 const HOTKEY_RELEASE_DELAY_MS = 150
 const CLIPBOARD_WRITE_DELAY_MS = 80
@@ -35,7 +35,16 @@ const CLIPBOARD_SENTINEL_PREFIX = 'voice-key-translation-copy-sentinel'
 export class Translator {
   private readonly getRefineConfig: () => LLMRefineConfig
   private readonly getTranslationConfig: () => TranslationConfig
-  private isTranslating = false
+  private activeRequest: AbortController | null = null
+
+  get isTranslating(): boolean {
+    return this.activeRequest !== null
+  }
+
+  cancel(): void {
+    this.activeRequest?.abort()
+    hideOverlay()
+  }
 
   constructor(deps: {
     getRefineConfig: () => LLMRefineConfig
@@ -51,7 +60,8 @@ export class Translator {
       return
     }
 
-    this.isTranslating = true
+    this.activeRequest = new AbortController()
+    const { signal } = this.activeRequest
     let activeSnapshot: ClipboardSnapshot | null = null
 
     try {
@@ -67,23 +77,31 @@ export class Translator {
         return
       }
 
-      const capture = await this.captureSelectedText()
-      if (!capture) return
-      activeSnapshot = capture.snapshot
+      showOverlay({ status: 'processing', processingStage: 'translating' })
+      activeSnapshot = await captureClipboard()
+      await delay(HOTKEY_RELEASE_DELAY_MS)
+      const originalText = await this.readSelection(signal)
+      if (!originalText.trim()) {
+        showOverlay({ status: 'error', message: t('hud.noTextSelected') }, 2000)
+        return
+      }
 
       let translatedText: string
       try {
         translatedText = await this.requestTranslation(
           resolved,
-          capture.originalText,
+          originalText,
           translationConfig.targetLanguage,
+          signal,
         )
       } catch {
+        if (signal.aborted) return
         console.error('[Translator] Translation API call failed')
         showOverlay({ status: 'error', message: t('hud.translationError') }, 3000)
         return
       }
 
+      signal.throwIfAborted()
       if (!translatedText) {
         console.error('[Translator] Translation returned empty text')
         showOverlay({ status: 'error', message: t('hud.translationEmpty') }, 2000)
@@ -92,58 +110,50 @@ export class Translator {
 
       console.log(`[Translator] Translation result length: ${translatedText.length}`)
 
-      if (!(await this.confirmSelectionStillMatches(capture.originalText))) {
+      const currentText = await this.readSelection(signal)
+      if (currentText.replace(/\r\n?/g, '\n') !== originalText.replace(/\r\n?/g, '\n')) {
         console.warn('[Translator] Selection changed or disappeared before paste')
         showOverlay({ status: 'error', message: t('hud.noTextSelected') }, 2000)
         return
       }
 
-      await this.replaceSelectionWithPlainText(translatedText)
+      await clipboard.writeText(translatedText)
+      await delay(CLIPBOARD_WRITE_DELAY_MS)
+      signal.throwIfAborted()
+      // Pasting is the point of no return. Remove the cancel control first.
+      hideOverlay()
+      await sendClipboardShortcut('paste')
+      await delay(GUI_PASTE_SETTLE_DELAY_MS)
       console.log('[Translator] Translation completed successfully')
-      showOverlay({ status: 'success', message: 'Translated' }, 800)
+      showOverlay({ status: 'success', message: t('hud.translated') }, 800)
     } catch (error) {
+      if (signal.aborted) return
       console.error('[Translator] Unexpected translation failure:', error)
       showOverlay({ status: 'error', message: t('hud.translationError') }, 3000)
     } finally {
       await restoreClipboard(activeSnapshot, true)
-      this.isTranslating = false
+      this.activeRequest = null
     }
   }
 
-  private async captureSelectedText(): Promise<{
-    originalText: string
-    snapshot: ClipboardSnapshot
-  } | null> {
-    showOverlay({ status: 'processing', processingStage: 'translating' })
-    const snapshot = await captureClipboard()
-
-    try {
-      await delay(HOTKEY_RELEASE_DELAY_MS)
-      const sentinel = await this.writeClipboardSentinel()
-      await delay(CLIPBOARD_WRITE_DELAY_MS)
-      await sendClipboardShortcut('copy')
-      await delay(SELECTION_COPY_DELAY_MS)
-
-      const originalText = await clipboard.readText()
-      if (originalText === sentinel || !originalText || originalText.trim().length === 0) {
-        console.warn('[Translator] No text selected')
-        showOverlay({ status: 'error', message: t('hud.noTextSelected') }, 2000)
-        await restoreClipboard(snapshot, true)
-        return null
-      }
-
-      console.log(`[Translator] Selected text length: ${originalText.length}`)
-      return { originalText, snapshot }
-    } catch (error) {
-      await restoreClipboard(snapshot, true)
-      throw error
-    }
+  private async readSelection(signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted()
+    const sentinel = `${CLIPBOARD_SENTINEL_PREFIX}:${randomUUID()}`
+    await clipboard.writeText(sentinel)
+    await delay(CLIPBOARD_WRITE_DELAY_MS)
+    signal.throwIfAborted()
+    await sendClipboardShortcut('copy')
+    await delay(SELECTION_COPY_DELAY_MS)
+    const text = await clipboard.readText()
+    signal.throwIfAborted()
+    return text === sentinel ? '' : text
   }
 
   private async requestTranslation(
     resolved: ValidatedLLMConnection,
     originalText: string,
     targetLanguage: string,
+    signal: AbortSignal,
   ): Promise<string> {
     const payload: ChatCompletionPayload = {
       model: resolved.model,
@@ -168,32 +178,9 @@ export class Translator {
       timeoutMs,
       buildLLMAttributionHeaders(resolved.connection),
       resolved.connection.provider,
+      signal,
     )
     return extractMessageContent(response)
-  }
-
-  private async confirmSelectionStillMatches(expectedText: string): Promise<boolean> {
-    const sentinel = await this.writeClipboardSentinel()
-    await delay(CLIPBOARD_WRITE_DELAY_MS)
-    await sendClipboardShortcut('copy')
-    await delay(SELECTION_COPY_DELAY_MS)
-
-    const currentText = await clipboard.readText()
-    if (currentText === sentinel) return false
-    return currentText.replace(/\r\n?/g, '\n') === expectedText.replace(/\r\n?/g, '\n')
-  }
-
-  private async replaceSelectionWithPlainText(translatedText: string): Promise<void> {
-    await clipboard.writeText(translatedText)
-    await delay(CLIPBOARD_WRITE_DELAY_MS)
-    await sendClipboardShortcut('paste')
-    await delay(GUI_PASTE_SETTLE_DELAY_MS)
-  }
-
-  private async writeClipboardSentinel(): Promise<string> {
-    const sentinel = `${CLIPBOARD_SENTINEL_PREFIX}:${randomUUID()}`
-    await clipboard.writeText(sentinel)
-    return sentinel
   }
 }
 

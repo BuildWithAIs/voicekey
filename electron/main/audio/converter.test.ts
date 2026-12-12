@@ -3,7 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
-vi.mock('../window/overlay', () => ({ updateOverlay: vi.fn(), hideOverlay: vi.fn() }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 import { convertToWAV } from './converter'
 const dirs: string[] = []
