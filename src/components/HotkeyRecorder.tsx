@@ -9,6 +9,9 @@ import {
   isModifierOnly,
   normalizeKey,
 } from '@/lib/hotkey-utils'
+import { Pencil } from 'lucide-react'
+import { HotkeyKeys } from './HotkeyKeys'
+import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
 
 interface HotkeyRecorderProps {
@@ -131,44 +134,49 @@ export function HotkeyRecorder({
     : formatHotkey(value, t('hotkey.notSet'))
 
   return (
-    <div ref={recorderRef} className="hotkey-recorder space-y-2">
-      {label && <label className="text-sm font-medium text-foreground">{label}</label>}
-
-      <div className="flex items-center gap-2">
-        <div
-          onClick={startRecording}
+    <div ref={recorderRef} className="flex flex-wrap items-center justify-between gap-3 py-4">
+      <div className="min-w-0 flex-[1_1_230px]">
+        <div className="text-sm font-medium">{label}</div>
+        <p
           className={cn(
-            'flex-1 px-4 py-2.5 rounded-lg border cursor-pointer transition-[background-color,border-color,box-shadow,color]',
-            'bg-background text-foreground font-mono text-sm select-none',
-            isRecording
-              ? 'border-primary ring-2 ring-primary/30 animate-pulse'
-              : 'border-border hover:border-primary/50',
-            hasError && 'border-destructive',
-            disabled && 'opacity-50 cursor-not-allowed hover:border-border',
+            'mt-1 text-xs leading-relaxed text-muted-foreground',
+            hasError && 'text-destructive',
           )}
         >
-          <span className={isRecording && pressedKeys.size === 0 ? 'text-muted-foreground' : ''}>
-            {displayValue}
-          </span>
-        </div>
-
+          {hasError ? errorMessage : description}
+        </p>
+      </div>
+      <div className="ml-auto flex max-w-full items-center gap-3">
         <button
           type="button"
           onClick={startRecording}
           disabled={disabled || isRecording}
+          aria-label={`${label} ${displayValue}`}
           className={cn(
-            'px-4 py-2.5 rounded-lg text-sm font-medium transition-colors',
-            'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-            'focus:outline-none focus:ring-2 focus:ring-primary/50',
-            (disabled || isRecording) && 'opacity-50 cursor-not-allowed',
+            'min-w-0 cursor-pointer rounded-md text-[13px] focus-visible:ring-2 focus-visible:ring-ring',
+            isRecording
+              ? 'cursor-default bg-accent px-3 py-1.5 text-accent-foreground'
+              : 'hover:text-accent-foreground',
           )}
         >
-          {isRecording ? t('hotkey.recording') : t('hotkey.record')}
+          {isRecording ? (
+            displayValue
+          ) : (
+            <HotkeyKeys value={value} className="flex-wrap justify-end [&_kbd]:shadow-none" />
+          )}
         </button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={isRecording ? resetRecording : startRecording}
+          disabled={disabled}
+          aria-label={`${t(isRecording ? 'hotkey.cancel' : 'hotkey.record')} ${label}`}
+        >
+          {!isRecording && <Pencil className="size-3.5" />}
+          {t(isRecording ? 'hotkey.cancel' : 'hotkey.record')}
+        </Button>
       </div>
-
-      {description && !hasError && <p className="text-xs text-muted-foreground">{description}</p>}
-      {hasError && errorMessage && <p className="text-xs text-destructive">{errorMessage}</p>}
     </div>
   )
 }

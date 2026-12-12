@@ -71,7 +71,7 @@ export function LogViewerDialog({ open, onOpenChange }: LogViewerDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t('settings.logDialogTitle')}</DialogTitle>
           <DialogDescription>
@@ -79,12 +79,12 @@ export function LogViewerDialog({ open, onOpenChange }: LogViewerDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-md border border-border/60 bg-muted/20 p-3 h-72 overflow-auto text-xs font-mono whitespace-pre-wrap text-foreground/90">
+        <div className="rounded-md border border-border/60 bg-muted/20 p-3 h-72 max-h-full min-h-0 overflow-auto wrap-anywhere text-xs font-mono whitespace-pre-wrap text-foreground/90">
           {content}
         </div>
 
-        <DialogFooter className="sm:justify-between">
-          <div className="flex gap-2">
+        <DialogFooter className="flex-wrap items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={loadLogs} disabled={loading}>
               {t('settings.logRefresh')}
             </Button>

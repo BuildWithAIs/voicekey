@@ -283,6 +283,7 @@ export function useSettingsAutoSave(options: {
     latestConfigRef,
     isConfigLoading,
     saveStatus,
+    hasPendingChanges: originalConfig && hasPendingConfigChanges(config, originalConfig),
     setSaveStatus,
     clearAutoSaveTimer,
     flushAutoSave,

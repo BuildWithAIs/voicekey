@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, CheckCircle2, Info, RefreshCw, XCircle } from 'lucide-react'
+import { Activity, Info, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TARGET_LANGUAGES } from '@electron/shared/constants'
 import type { AppConfig, UpdateInfo } from '@electron/shared/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { HealthItem, type SaveStatus } from './primitives'
+import { SectionCard } from './primitives'
 
-interface SettingsSidebarProps {
-  saveStatus: SaveStatus
+interface SystemStatusProps {
   config: AppConfig
   asrHealthReady: boolean
   streamingTwoPassReady: boolean
@@ -16,14 +15,13 @@ interface SettingsSidebarProps {
   translateOutput: boolean
 }
 
-export function SettingsSidebar({
-  saveStatus,
+export function SystemStatus({
   config,
   asrHealthReady,
   streamingTwoPassReady,
   canTestRefine,
   translateOutput,
-}: SettingsSidebarProps) {
+}: SystemStatusProps) {
   const { t } = useTranslation()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
@@ -92,42 +90,12 @@ export function SettingsSidebar({
     : config.translation.targetLanguage
 
   return (
-    <aside className="hidden xl:block">
-      <div className="sticky top-0 flex flex-col gap-4">
-        <div
-          className={cn(
-            'flex items-center gap-2.5 rounded-xl border px-4 py-3 text-[13px] font-semibold shadow-sm',
-            saveStatus?.state === 'error' || saveStatus?.state === 'invalid'
-              ? 'border-destructive/30 bg-destructive/10 text-destructive'
-              : saveStatus?.state === 'saving'
-                ? 'bg-secondary text-muted-foreground'
-                : 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-500',
-          )}
-          data-testid="save-status-card"
-        >
-          {saveStatus?.state === 'saving' ? (
-            <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              {t('settings.autoSave.saving')}
-            </>
-          ) : saveStatus?.state === 'error' || saveStatus?.state === 'invalid' ? (
-            <>
-              <XCircle className="h-[17px] w-[17px]" />
-              {saveStatus.message}
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="h-[17px] w-[17px]" />
-              {t('settings.autoSave.saved')}
-            </>
-          )}
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
-          <p className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <Activity className="h-3.5 w-3.5" />
-            {t('settings.connectionTitle')}
-          </p>
+    <>
+      <SectionCard
+        icon={<Activity className="size-[18px]" />}
+        title={t('settings.connectionTitle')}
+      >
+        <div className="grid gap-4 min-[980px]:grid-cols-3 min-[980px]:divide-x">
           <HealthItem
             on={asrHealthReady}
             title={t('settings.health.asr')}
@@ -148,33 +116,30 @@ export function SettingsSidebar({
             }
           />
         </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
-          <p className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <Info className="h-3.5 w-3.5" />
-            {t('settings.about')}
-          </p>
-          <div className="text-[13px] font-semibold text-foreground">
-            {t('settings.version', { version: __APP_VERSION__ })}
+      </SectionCard>
+      <SectionCard icon={<Info className="size-[18px]" />} title={t('settings.about')}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[13px] font-semibold text-foreground">
+              {t('settings.version', { version: __APP_VERSION__ })}
+            </div>
+            {updateInfo?.hasUpdate ? (
+              <p className="mt-1 text-xs font-medium text-green-600 dark:text-green-500">
+                {t('settings.hasUpdate', { version: updateInfo.latestVersion })}
+              </p>
+            ) : updateInfo?.hasUpdate === false && !updateInfo.error ? (
+              <p className="mt-1 text-xs text-muted-foreground">{t('settings.noUpdate')}</p>
+            ) : updateInfo?.error ? (
+              <p className="mt-1 text-xs text-destructive">{t('settings.updateError')}</p>
+            ) : null}
           </div>
-          {updateInfo?.hasUpdate ? (
-            <p className="mt-1 text-xs font-medium text-green-600 dark:text-green-500">
-              {t('settings.hasUpdate', { version: updateInfo.latestVersion })}
-            </p>
-          ) : updateInfo?.hasUpdate === false && !updateInfo.error ? (
-            <p className="mt-1 text-xs text-muted-foreground">{t('settings.noUpdate')}</p>
-          ) : updateInfo?.error ? (
-            <p className="mt-1 text-xs text-destructive">{t('settings.updateError')}</p>
-          ) : (
-            <p className="mt-1 text-xs text-muted-foreground">{t('settings.aboutHint')}</p>
-          )}
           {updateInfo?.hasUpdate ? (
             <Button
               size="sm"
               onClick={() =>
                 updateInfo.releaseUrl && window.electronAPI.openExternal(updateInfo.releaseUrl)
               }
-              className="no-drag mt-3 w-full cursor-pointer"
+              className="no-drag cursor-pointer"
             >
               {t('settings.downloadUpdate')}
             </Button>
@@ -184,14 +149,31 @@ export function SettingsSidebar({
               size="sm"
               onClick={() => void handleCheckUpdate()}
               disabled={checkingUpdate}
-              className="no-drag mt-3 w-full cursor-pointer"
+              className="no-drag cursor-pointer"
             >
               <RefreshCw className={cn('h-4 w-4', checkingUpdate && 'animate-spin')} />
               {checkingUpdate ? t('settings.checkingUpdate') : t('settings.checkUpdate')}
             </Button>
           )}
         </div>
+      </SectionCard>
+    </>
+  )
+}
+
+function HealthItem({ on, title, status }: { on: boolean; title: string; status: string }) {
+  return (
+    <div className="flex items-baseline gap-2">
+      <span
+        className={cn(
+          'size-2 shrink-0 rounded-full',
+          on ? 'bg-emerald-500' : 'bg-muted-foreground/40',
+        )}
+      />
+      <div>
+        <div className="text-sm font-medium">{title}</div>
+        <div className="mt-1 text-xs text-muted-foreground">{status}</div>
       </div>
-    </aside>
+    </div>
   )
 }

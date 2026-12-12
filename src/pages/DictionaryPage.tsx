@@ -133,7 +133,7 @@ export default function DictionaryPage() {
           </p>
           {!localHotwordsActive && !refinementEnabled && (
             <a
-              href="#/settings"
+              href="#/settings/text"
               className="inline-block text-xs font-medium text-primary hover:underline"
             >
               {t('dictionary.openSettings')}

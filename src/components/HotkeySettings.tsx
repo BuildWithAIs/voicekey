@@ -66,7 +66,7 @@ export function HotkeySettings({
       translateKey: defaults.TRANSLATE,
     })
     setErrors({})
-    toast.info(t('hotkey.toast.reset'), { description: t('hotkey.toast.resetDesc') })
+    toast.info(t('hotkey.toast.reset'), { duration: 1500 })
   }
 
   if (isLoading) {
@@ -84,9 +84,10 @@ export function HotkeySettings({
     <SectionCard
       icon={<Keyboard className="h-[18px] w-[18px]" />}
       title={t('hotkey.title')}
-      desc={t('hotkey.description')}
+      aside={<span className="text-xs text-muted-foreground">{t('hotkey.description')}</span>}
+      className="py-0"
     >
-      <div className="space-y-6">
+      <div className="divide-y">
         <HotkeyRecorder
           label={t('hotkey.pttLabel')}
           value={config.pttKey}
@@ -96,7 +97,6 @@ export function HotkeySettings({
           errorMessage={errors.pttKey}
           allowModifierOnly
         />
-        <div className="border-t border-border" />
         <HotkeyRecorder
           label={t('hotkey.settingsLabel')}
           value={config.toggleSettings}
@@ -105,7 +105,6 @@ export function HotkeySettings({
           hasError={Boolean(errors.toggleSettings)}
           errorMessage={errors.toggleSettings}
         />
-        <div className="border-t border-border" />
         <HotkeyRecorder
           label={t('hotkey.translateLabel')}
           value={config.translateKey}
@@ -115,9 +114,14 @@ export function HotkeySettings({
           errorMessage={errors.translateKey}
         />
 
-        <div className="flex items-center justify-between border-t border-border pt-4">
-          <Button variant="ghost" size="sm" onClick={handleReset}>
-            <RotateCcw className="mr-2 h-4 w-4" />
+        <div className="flex flex-wrap items-center justify-between py-2.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 text-muted-foreground"
+            onClick={handleReset}
+          >
+            <RotateCcw className="size-3.5" />
             {t('hotkey.reset')}
           </Button>
           {isDirty && originalValue && (

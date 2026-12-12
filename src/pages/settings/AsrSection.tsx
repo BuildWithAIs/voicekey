@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
+  AudioLines,
+  Check,
+  Clock3,
+  ShieldCheck,
   Download,
   FolderOpen,
   HardDrive,
@@ -168,6 +171,7 @@ export function useAsrModels() {
 }
 
 interface AsrSectionProps {
+  active: boolean
   asr: AppConfig['asr']
   isConfigLoading: boolean
   models: Record<ASRModelKey, AsrModeState>
@@ -178,6 +182,7 @@ interface AsrSectionProps {
 }
 
 export function AsrSection({
+  active,
   asr,
   isConfigLoading,
   models,
@@ -524,117 +529,144 @@ export function AsrSection({
   const asrHealthReady = Boolean(models[activeModelKey].status?.ready)
 
   return (
-    <SectionCard
-      icon={<Mic className="h-[18px] w-[18px]" />}
-      title={t('settings.asrConfig')}
-      desc={t('settings.descAsr')}
-    >
-      <div className="space-y-2">
-        <Label htmlFor="microphoneDevice">{t('settings.microphone.label')}</Label>
-        <div className="flex items-center gap-2">
-          <Select
-            value={selectedMicId || MICROPHONE_INPUT.SYSTEM_DEFAULT_ID}
-            onValueChange={handleMicrophoneChange}
-          >
-            <SelectTrigger id="microphoneDevice" className="no-drag min-w-0 flex-1 cursor-pointer">
-              <SelectValue placeholder={t('settings.microphone.placeholder')} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={MICROPHONE_INPUT.SYSTEM_DEFAULT_ID}>
-                {t('settings.microphone.systemDefault')}
-              </SelectItem>
-              {microphoneDevices.map((device) => (
-                <SelectItem key={device.deviceId} value={device.deviceId}>
-                  {device.label}
+    <>
+      <SectionCard
+        icon={<Mic className="size-[18px]" />}
+        title={t('settings.recording')}
+        aside={
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock3 className="size-3.5" />
+            {t('settings.durationWarning')}
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Label htmlFor="microphoneDevice">{t('settings.microphone.label')}</Label>
+          <div className="flex w-full min-w-0 items-center gap-2 min-[820px]:w-[52%] min-[820px]:max-w-[360px]">
+            <Select
+              value={selectedMicId || MICROPHONE_INPUT.SYSTEM_DEFAULT_ID}
+              onValueChange={handleMicrophoneChange}
+            >
+              <SelectTrigger
+                id="microphoneDevice"
+                className="no-drag min-w-0 flex-1 cursor-pointer"
+              >
+                <SelectValue placeholder={t('settings.microphone.placeholder')} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={MICROPHONE_INPUT.SYSTEM_DEFAULT_ID}>
+                  {t('settings.microphone.systemDefault')}
                 </SelectItem>
-              ))}
-              {selectedMicUnavailable ? (
-                <SelectItem value={selectedMicId}>
-                  {t('settings.microphone.unavailableOption', {
-                    label:
-                      asr.microphoneDeviceLabel?.trim() || t('settings.microphone.unknownDevice'),
-                  })}
-                </SelectItem>
-              ) : null}
-              {microphoneDevices.length === 0 ? (
-                <SelectItem value={NO_MICROPHONE_SELECT_VALUE} disabled>
-                  {t('settings.microphone.noDevices')}
-                </SelectItem>
-              ) : null}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadMicrophoneDevices()}
-            disabled={loadingMicrophones}
-            className="no-drag shrink-0 cursor-pointer"
-          >
-            <RefreshCw className={cn('h-4 w-4', loadingMicrophones && 'animate-spin')} />
-            {loadingMicrophones
-              ? t('settings.microphone.detecting')
-              : t('settings.microphone.refresh')}
-          </Button>
-        </div>
-        {microphoneError ? (
-          <p className="text-xs leading-relaxed text-destructive">{microphoneError}</p>
-        ) : (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t('settings.microphone.help')}
-          </p>
-        )}
-        {selectedMicUnavailable ? (
-          <div className="flex items-start gap-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-            <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-yellow-600 dark:text-yellow-500" />
-            {t('settings.microphone.unavailableHelp')}
+                {microphoneDevices.map((device) => (
+                  <SelectItem key={device.deviceId} value={device.deviceId}>
+                    {device.label}
+                  </SelectItem>
+                ))}
+                {selectedMicUnavailable ? (
+                  <SelectItem value={selectedMicId}>
+                    {t('settings.microphone.unavailableOption', {
+                      label:
+                        asr.microphoneDeviceLabel?.trim() || t('settings.microphone.unknownDevice'),
+                    })}
+                  </SelectItem>
+                ) : null}
+                {microphoneDevices.length === 0 ? (
+                  <SelectItem value={NO_MICROPHONE_SELECT_VALUE} disabled>
+                    {t('settings.microphone.noDevices')}
+                  </SelectItem>
+                ) : null}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              title={t('settings.microphone.refresh')}
+              aria-label={t(
+                loadingMicrophones
+                  ? 'settings.microphone.detecting'
+                  : 'settings.microphone.refresh',
+              )}
+              onClick={() => void loadMicrophoneDevices()}
+              disabled={loadingMicrophones}
+              className="no-drag shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={cn('h-4 w-4', loadingMicrophones && 'animate-spin')} />
+            </Button>
           </div>
-        ) : null}
-      </div>
+          {microphoneError && (
+            <p role="alert" className="w-full text-xs leading-relaxed text-destructive">
+              {microphoneError}
+            </p>
+          )}
+          {selectedMicUnavailable ? (
+            <div className="flex items-start gap-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+              <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-yellow-600 dark:text-yellow-500" />
+              {t('settings.microphone.unavailableHelp')}
+            </div>
+          ) : null}
+        </div>
 
-      <MicrophoneTest deviceId={asr.microphoneDeviceId} />
-
-      <div className="mt-4 space-y-3">
-        {ASR_MODEL_ORDER.map((mode) => (
-          <ModelCard
-            key={mode}
-            mode={mode}
-            state={models[mode]}
-            anyBusy={anyBusy}
-            selected={activeModelKey === mode && Boolean(models[mode].status?.ready)}
-            qwen3Ready={qwen3Ready}
-            onDownload={() => void handleDownload(mode)}
-            onDelete={() => void handleDelete(mode)}
-            onCancel={() => void handleCancel(mode)}
-            onOpenDirectory={() => void handleOpenDirectory(mode)}
-            onSelect={() => handleSelectMode(mode)}
-            onSwitchToQwen3={() => handleSelectMode('qwen3-asr')}
-            onDownloadQwen3={() => void handleDownload('qwen3-asr')}
+        {active && <MicrophoneTest deviceId={asr.microphoneDeviceId} />}
+        <div className="mt-4 border-t pt-4">
+          <ToggleRow
+            title={t('settings.lowVolumeMode')}
+            desc={t('settings.lowVolumeModeHelp')}
+            checked={asr.lowVolumeMode ?? false}
+            onChange={(checked) =>
+              setConfig((prev) => ({ ...prev, asr: { ...prev.asr, lowVolumeMode: checked } }))
+            }
           />
-        ))}
-      </div>
+        </div>
+      </SectionCard>
 
-      {!asrHealthReady ? (
-        <p className="mt-3 text-xs text-muted-foreground">{t('settings.modelStorage.noModel')}</p>
-      ) : null}
-      <InlineFeedback status={asrTestStatus} testId="asr-test-status" />
+      <SectionCard
+        icon={<AudioLines className="size-[18px]" />}
+        title={t('settings.asrConfig')}
+        aside={
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="size-4" />
+            {t('settings.descAsr')}
+          </span>
+        }
+        className="overflow-hidden p-0 min-[820px]:px-0"
+      >
+        {models[activeModelKey].status && !asrHealthReady ? (
+          <p className="border-b bg-accent/50 px-5 py-3 text-[13px] text-accent-foreground">
+            {t(
+              ASR_MODEL_ORDER.some((mode) => models[mode].status?.ready)
+                ? 'settings.modelStorage.noModel'
+                : 'settings.modelStorage.downloadFirst',
+            )}
+          </p>
+        ) : null}
+        <div className="divide-y">
+          {ASR_MODEL_ORDER.map((mode) => (
+            <ModelCard
+              key={mode}
+              mode={mode}
+              state={models[mode]}
+              anyBusy={anyBusy}
+              selected={activeModelKey === mode && Boolean(models[mode].status?.ready)}
+              qwen3Ready={qwen3Ready}
+              onDownload={() => void handleDownload(mode)}
+              onDelete={() => void handleDelete(mode)}
+              onCancel={() => void handleCancel(mode)}
+              onOpenDirectory={() => void handleOpenDirectory(mode)}
+              onSelect={() => handleSelectMode(mode)}
+              onSwitchToQwen3={() => handleSelectMode('qwen3-asr')}
+              onDownloadQwen3={() => void handleDownload('qwen3-asr')}
+            />
+          ))}
+        </div>
 
-      <div className="mt-4 flex items-start gap-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-        <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-yellow-600 dark:text-yellow-500" />
-        {t('settings.durationWarning')}
-      </div>
-
-      <div className="mt-4 border-t pt-4">
-        <ToggleRow
-          title={t('settings.lowVolumeMode')}
-          desc={t('settings.lowVolumeModeHelp')}
-          checked={asr.lowVolumeMode ?? false}
-          onChange={(checked) =>
-            setConfig((prev) => ({ ...prev, asr: { ...prev.asr, lowVolumeMode: checked } }))
-          }
+        <InlineFeedback
+          className="rounded-none border-x-0 border-b-0"
+          status={asrTestStatus}
+          testId="asr-test-status"
         />
-      </div>
-    </SectionCard>
+      </SectionCard>
+    </>
   )
 }
 
@@ -688,41 +720,55 @@ function ModelCard({
   const showLegacyNotice = mode === 'classic' && (hasFiles || selected)
 
   return (
-    <div className={cn('rounded-lg border bg-secondary/30 p-4', selected && 'border-primary/40')}>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-card text-primary">
-          {icon}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[13px] font-semibold text-foreground">{title}</span>
-            {mode === 'qwen3-asr' ? (
-              <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {t('settings.qwen3Asr.badge')}
-              </span>
-            ) : null}
-            {mode === 'streaming' && qwen3Ready ? (
-              <span className="inline-flex items-center rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-500">
-                {t('settings.streamingAsr.twoPassBadge')}
-              </span>
-            ) : null}
-            {mode === 'classic' ? (
-              <span className="inline-flex items-center rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[11px] font-medium text-yellow-700 dark:text-yellow-500">
-                {t('settings.localAsr.legacyBadge')}
-              </span>
-            ) : null}
-            {ready ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-500">
-                <CheckCircle2 className="h-3 w-3" />
-                {t(`settings.modelStorage.runtime.${state.status?.runtimeState ?? 'unloaded'}`)}
-              </span>
-            ) : null}
+    <div className={cn('px-4 py-4 min-[820px]:px-5', selected && 'bg-accent/50')}>
+      <div className="flex flex-col gap-3 min-[880px]:flex-row min-[880px]:items-center">
+        <div className="flex min-w-0 flex-1 gap-3">
+          <span
+            className={cn(
+              'grid size-9 shrink-0 place-items-center rounded-[10px]',
+              selected
+                ? 'bg-primary/15 text-accent-foreground'
+                : 'bg-secondary text-secondary-foreground',
+            )}
+          >
+            {icon}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold">{title}</h3>
+              {mode === 'qwen3-asr' && (
+                <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-accent-foreground">
+                  {t('settings.qwen3Asr.badge')}
+                </span>
+              )}
+              {mode === 'classic' && (
+                <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  {t('settings.localAsr.legacyBadge')}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-[13px] leading-relaxed text-secondary-foreground dark:text-foreground/80">
+              {helpText}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>{modelTag}</span>
+              {ready && (
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      state.status?.runtimeState === 'ready'
+                        ? 'bg-emerald-500'
+                        : 'bg-muted-foreground/50',
+                    )}
+                  />
+                  {t(`settings.modelStorage.runtime.${state.status?.runtimeState ?? 'unloaded'}`)}
+                </span>
+              )}
+            </div>
           </div>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            {`${helpText} · ${modelTag}`}
-          </p>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <Button
             type="button"
             variant="ghost"
@@ -753,73 +799,47 @@ function ModelCard({
               )}
             </Button>
           ) : null}
-          {!ready ? (
+          {ready ? (
+            <label
+              className={cn(
+                'relative ml-2 flex h-8 min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:opacity-50',
+                selected ? 'text-accent-foreground' : 'border hover:bg-accent',
+              )}
+            >
+              <input
+                type="radio"
+                name="asr-model"
+                checked={selected}
+                onChange={onSelect}
+                disabled={!supported || state.downloading || state.deleting}
+                aria-label={title}
+                className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              />
+              {selected && <Check className="size-4" />}
+              {selected ? t('settings.modelStorage.selected') : enableLabel}
+            </label>
+          ) : (
             <Button
-              variant="secondary"
+              variant={mode === 'qwen3-asr' ? 'default' : 'outline'}
               size="sm"
               onClick={onDownload}
               disabled={!supported || anyBusy}
-              className="no-drag h-8 shrink-0 cursor-pointer text-xs"
+              className="ml-2 min-w-24"
+              aria-label={`${title} ${t(`settings.${keyPrefix}.download`)}`}
             >
-              {showLegacyNotice ? (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  <div className="flex min-w-0 flex-1 items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-600 dark:text-yellow-500" />
-                    <span>{t('settings.localAsr.deprecationNotice')}</span>
-                  </div>
-                  {qwen3Ready ? (
-                    selected ? (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={onSwitchToQwen3}
-                        disabled={anyBusy}
-                        className="no-drag h-7 shrink-0 cursor-pointer text-xs"
-                      >
-                        {t('settings.localAsr.switchToQwen3')}
-                      </Button>
-                    ) : null
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={onDownloadQwen3}
-                      disabled={anyBusy}
-                      className="no-drag h-7 shrink-0 cursor-pointer text-xs"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {t('settings.localAsr.downloadQwen3')}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
               {state.downloading ? (
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
               ) : (
-                <Download className="h-3.5 w-3.5" />
+                <Download className="size-3.5" />
               )}
               {t(`settings.${keyPrefix}.${state.downloading ? 'downloading' : 'download'}`)}
             </Button>
-          ) : null}
-          <label className="ml-3 flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="radio"
-              name="asr-model"
-              checked={selected}
-              onChange={onSelect}
-              disabled={!supported || !ready || state.downloading || state.deleting}
-              aria-label={`${title}: ${enableLabel}`}
-              className="h-4 w-4 accent-primary"
-            />
-            {selected ? t('settings.modelStorage.selected') : enableLabel}
-          </label>
+          )}
         </div>
       </div>
       {showLegacyNotice ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          <div className="flex min-w-0 flex-1 items-start gap-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex min-w-0 flex-[1_1_220px] items-start gap-2">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-600 dark:text-yellow-500" />
             <span>{t('settings.localAsr.deprecationNotice')}</span>
           </div>
@@ -852,8 +872,8 @@ function ModelCard({
         </div>
       ) : null}
       {state.downloading ? (
-        <div className="mt-3 pl-12">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="mt-3 min-[820px]:pl-12">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
             <span>{progressLabel}</span>
             <span>{percent}%</span>
             <Button variant="ghost" size="sm" onClick={onCancel}>

@@ -30,12 +30,14 @@ function App() {
   }
 
   // 其他窗口：渲染完整 UI
+  const openTextSettings = currentRoute === '/settings/text'
+  const pageRoute = openTextSettings ? '/settings' : currentRoute
   const getPage = () => {
-    switch (currentRoute) {
+    switch (pageRoute) {
       case '/dictionary':
         return <DictionaryPage />
       case '/settings':
-        return <SettingsPage />
+        return <SettingsPage initialTab={openTextSettings ? 'text' : 'voice'} />
       case '/history':
         return <HistoryPage />
       case '/home':
@@ -44,7 +46,7 @@ function App() {
     }
   }
 
-  return <MainLayout currentRoute={currentRoute}>{getPage()}</MainLayout>
+  return <MainLayout currentRoute={pageRoute}>{getPage()}</MainLayout>
 }
 
 export default App

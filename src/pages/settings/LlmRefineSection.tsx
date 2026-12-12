@@ -16,6 +16,7 @@ import { normalizeRefineBaseUrl } from '@electron/shared/refine-url'
 import type { AppConfig, LLMProvider } from '@electron/shared/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { formatHotkey } from '@/lib/hotkey-utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -36,7 +37,7 @@ import {
   type RefineConnectionValidationCache,
   type RefineFeatureFlags,
 } from '../settings-config'
-import { InlineFeedback, SectionCard, Segmented, ToggleRow, type TestStatus } from './primitives'
+import { InlineFeedback, SectionCard, ToggleRow, type TestStatus } from './primitives'
 
 type BuiltInProviderSpec = {
   selectId: string
@@ -151,10 +152,6 @@ export const LlmRefineSection = forwardRef<LlmRefineSectionHandle, LlmRefineSect
     const activeConnection = resolveLLMConnection(normalizedRefine)
     const provider = normalizedRefine.provider
     const canTestRefine = isRefineConfigComplete(normalizedRefine)
-
-    useEffect(() => {
-      setRefineTestStatus(null)
-    }, [config.llmRefine])
 
     useEffect(() => {
       if (
@@ -303,6 +300,7 @@ export const LlmRefineSection = forwardRef<LlmRefineSectionHandle, LlmRefineSect
 
     const handleProviderChange = (value: string) => {
       clearRevealedSecret()
+      setRefineTestStatus(null)
       const prev = latestConfigRef.current
       const nextRefine = normalizeLLMRefineConfig({
         ...prev.llmRefine,
@@ -327,6 +325,7 @@ export const LlmRefineSection = forwardRef<LlmRefineSectionHandle, LlmRefineSect
       targetProvider: LLMProvider,
       patch: Partial<{ apiKey: string; model: string; endpoint: string }>,
     ) => {
+      setRefineTestStatus(null)
       disableRefineDependentFeatures()
       if ('apiKey' in patch) {
         const secretId = `llm-refine:${targetProvider}`
@@ -427,77 +426,86 @@ export const LlmRefineSection = forwardRef<LlmRefineSectionHandle, LlmRefineSect
         : BASE_PROVIDER_OPTIONS
 
     return (
-      <SectionCard
-        icon={<Sparkles className="h-[18px] w-[18px]" />}
-        title={t('settings.refineAndTranslation')}
-        desc={t('settings.descRefine')}
-      >
-        <p className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-          <Plug className="h-3.5 w-3.5" />
-          {t('settings.llmConnectionHelp')}
-        </p>
-
-        <div className="space-y-2">
-          <Label>{t('settings.llmProvider')}</Label>
-          <Segmented value={provider} onChange={handleProviderChange} options={providerOptions} />
-          <p className="text-xs text-muted-foreground">
-            {t('settings.llmProviderHelp', { endpoint: activeConnection.endpoint })}
-          </p>
-        </div>
-
-        {builtInSpec ? (
-          <div className="mt-4 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor={builtInSpec.selectId}>
-                {t('settings.refineModel')} <span className="text-primary">*</span>
-              </Label>
-              <Select
-                value={activeConnection.model}
-                onValueChange={(value) => {
-                  if (builtInSpec.models.some((m) => m.id === value)) {
-                    updateProviderField(provider, { model: value })
-                  }
-                }}
-              >
-                <SelectTrigger id={builtInSpec.selectId} className="no-drag w-full cursor-pointer">
-                  <SelectValue placeholder={builtInSpec.defaultModel} />
+      <>
+        <SectionCard
+          icon={<Plug className="size-[18px]" />}
+          title={t('settings.connection')}
+          desc={t('settings.llmConnectionHelp')}
+        >
+          <div className="grid gap-4 min-[820px]:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="provider">{t('settings.llmProvider')}</Label>
+              <Select value={provider} onValueChange={handleProviderChange}>
+                <SelectTrigger id="provider" className="w-full">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {builtInSpec.models.map((model) => (
-                    <SelectItem key={model.id} value={model.id}>
-                      {model.label}
+                  {providerOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-
-            {builtInSpec.hasOAuthConnect && (
+            {builtInSpec ? (
               <div className="space-y-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void handleTokenDanceConnect()}
-                  disabled={connectingTokenDance}
-                  className="no-drag cursor-pointer"
-                >
-                  <KeyRound className="h-4 w-4" />
-                  {connectingTokenDance
-                    ? t('settings.tokenDanceConnecting')
-                    : t('settings.tokenDanceConnect')}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  {t('settings.tokenDanceConnectHelp')}
-                </p>
+                <Label htmlFor={builtInSpec.selectId}>{t('settings.refineModel')}</Label>
+                {builtInSpec.models.length === 1 ? (
+                  <Input
+                    id={builtInSpec.selectId}
+                    readOnly
+                    value={builtInSpec.models[0].label}
+                    className="bg-muted text-secondary-foreground"
+                  />
+                ) : (
+                  <Select
+                    value={activeConnection.model}
+                    onValueChange={(value) => {
+                      if (builtInSpec.models.some((m) => m.id === value)) {
+                        updateProviderField(provider, { model: value })
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id={builtInSpec.selectId}
+                      className="no-drag w-full cursor-pointer"
+                    >
+                      <SelectValue placeholder={builtInSpec.defaultModel} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {builtInSpec.models.map((model) => (
+                        <SelectItem key={model.id} value={model.id}>
+                          {model.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="customRefineModel">{t('settings.refineModel')}</Label>
+                <Input
+                  id="customRefineModel"
+                  type="text"
+                  value={config.llmRefine.custom.model}
+                  onChange={(e) =>
+                    updateProviderField('custom-compatible', { model: e.target.value })
+                  }
+                  placeholder={t('settings.refineModelPlaceholder')}
+                  className="no-drag font-mono"
+                />
               </div>
             )}
           </div>
-        ) : (
-          <div className="mt-4 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="customRefineEndpoint">
-                {t('settings.refineEndpoint')} <span className="text-primary">*</span>
-              </Label>
+          {builtInSpec ? (
+            <p className="mt-2 text-xs text-muted-foreground wrap-anywhere">
+              {t('settings.llmProviderHelp', { endpoint: activeConnection.endpoint })}
+            </p>
+          ) : (
+            <div className="mt-4 space-y-2">
+              <Label htmlFor="customRefineEndpoint">{t('settings.refineEndpoint')}</Label>
               <Input
                 id="customRefineEndpoint"
                 type="text"
@@ -521,144 +529,152 @@ export const LlmRefineSection = forwardRef<LlmRefineSectionHandle, LlmRefineSect
                 className="no-drag font-mono"
               />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="customRefineModel">
-                {t('settings.refineModel')} <span className="text-primary">*</span>
-              </Label>
-              <Input
-                id="customRefineModel"
-                type="text"
-                value={config.llmRefine.custom.model}
-                onChange={(e) =>
-                  updateProviderField('custom-compatible', { model: e.target.value })
-                }
-                placeholder={t('settings.refineModelPlaceholder')}
-                className="no-drag font-mono"
-              />
+          )}
+          {builtInSpec?.hasOAuthConnect && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleTokenDanceConnect()}
+                disabled={connectingTokenDance}
+                className="no-drag cursor-pointer"
+              >
+                <KeyRound className="h-4 w-4" />
+                {connectingTokenDance
+                  ? t('settings.tokenDanceConnecting')
+                  : t('settings.tokenDanceConnect')}
+              </Button>
+              <p className="min-w-0 flex-[1_1_240px] text-xs text-muted-foreground">
+                {t('settings.tokenDanceConnectHelp')}
+              </p>
+            </div>
+          )}
+          <div className="mt-4 space-y-2">
+            <Label htmlFor="refineApiKey">{t('settings.refineApiKey')}</Label>
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 flex-[1_1_160px]">
+                <Input
+                  id="refineApiKey"
+                  type={isApiKeyVisible ? 'text' : 'password'}
+                  value={displayedApiKey}
+                  onChange={(e) => updateProviderField(provider, { apiKey: e.target.value })}
+                  onFocus={(event) => {
+                    if (activeConnection.apiKey === STORED_SECRET_PLACEHOLDER)
+                      event.currentTarget.select()
+                  }}
+                  placeholder={t(builtInSpec?.placeholderKey ?? 'settings.refineApiKeyPlaceholder')}
+                  className="no-drag pr-10 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSecretVisibilityToggle()}
+                  disabled={revealingSecretId === secretId}
+                  aria-label={
+                    isApiKeyVisible ? t('settings.hideRefineKey') : t('settings.showRefineKey')
+                  }
+                  className="no-drag cursor-pointer absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
+                >
+                  {isApiKeyVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void verifyRefineConnection(false)}
+                disabled={testingRefine || !canTestRefine}
+                className="no-drag h-9 cursor-pointer"
+              >
+                <Plug className="h-4 w-4" />
+                {testingRefine
+                  ? t('settings.testingRefineConnection')
+                  : t('settings.testRefineConnection')}
+              </Button>
             </div>
           </div>
-        )}
+          {refineValidationMessage && (
+            <Alert variant="destructive" className="mt-4" data-testid="refine-validation-status">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>{refineValidationMessage}</AlertDescription>
+            </Alert>
+          )}
 
-        <div className="mt-4 space-y-2">
-          <Label htmlFor="refineApiKey">
-            {t('settings.refineApiKey')} <span className="text-primary">*</span>
-          </Label>
-          <div className="relative">
-            <Input
-              id="refineApiKey"
-              type={isApiKeyVisible ? 'text' : 'password'}
-              value={displayedApiKey}
-              onChange={(e) => updateProviderField(provider, { apiKey: e.target.value })}
-              onFocus={(event) => {
-                if (activeConnection.apiKey === STORED_SECRET_PLACEHOLDER)
-                  event.currentTarget.select()
-              }}
-              placeholder={t(builtInSpec?.placeholderKey ?? 'settings.refineApiKeyPlaceholder')}
-              className="no-drag pr-10 font-mono"
-            />
-            <button
-              type="button"
-              onClick={() => void handleSecretVisibilityToggle()}
-              disabled={revealingSecretId === secretId}
-              aria-label={
-                isApiKeyVisible ? t('settings.hideRefineKey') : t('settings.showRefineKey')
-              }
-              className="no-drag absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
-            >
-              {isApiKeyVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+          <InlineFeedback className="mt-3" status={refineTestStatus} testId="refine-test-status" />
+        </SectionCard>
+
+        <SectionCard
+          icon={<Sparkles className="size-[18px]" />}
+          title={t('settings.refineAndTranslation')}
+          aside={
+            !canTestRefine && (
+              <span className="text-xs text-accent-foreground">
+                {t('settings.result.refineConfigBeforeEnable')}
+              </span>
+            )
+          }
+        >
+          <div className="divide-y">
+            <div className="pb-4">
+              <ToggleRow
+                title={t('settings.llmRefineEnabled')}
+                desc={t('settings.llmRefineEnabledHelp')}
+                checked={normalizedRefine.enabled}
+                disabled={testingRefine || !canTestRefine}
+                onChange={(checked) => void handleFeatureToggle('refine', checked)}
+              />
+            </div>
+            <div className="py-4">
+              <ToggleRow
+                title={t('settings.translateOutput')}
+                desc={t('settings.translateOutputHelp')}
+                checked={normalizedRefine.translateOutput}
+                disabled={testingRefine || !canTestRefine}
+                onChange={(checked) => void handleFeatureToggle('translateOutput', checked)}
+              />
+            </div>
+
+            <div className="py-4">
+              <ToggleRow
+                title={t('settings.translation.enable')}
+                desc={t('settings.translation.enableHelp', {
+                  shortcut: formatHotkey(config.hotkey.translateKey, t('hotkey.notSet')),
+                })}
+                checked={config.translation.enabled}
+                disabled={testingRefine || !canTestRefine}
+                onChange={(checked) => void handleFeatureToggle('translation', checked)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+              <Label htmlFor="targetLanguage">
+                <Languages className="size-4 text-muted-foreground" />
+                {t('settings.translation.targetLanguage')}
+              </Label>
+              <Select
+                value={config.translation.targetLanguage}
+                onValueChange={(targetLanguage) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    translation: { ...prev.translation, targetLanguage },
+                  }))
+                }
+              >
+                <SelectTrigger
+                  id="targetLanguage"
+                  className="no-drag w-44 max-w-full cursor-pointer"
+                >
+                  <SelectValue placeholder="English" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TARGET_LANGUAGES.map((lang) => (
+                    <SelectItem key={lang.value} value={lang.value}>
+                      {t(`settings.translation.languages.${lang.value}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
-
-        {refineValidationMessage && (
-          <Alert variant="destructive" className="mt-4" data-testid="refine-validation-status">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>{refineValidationMessage}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="mt-4 space-y-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void verifyRefineConnection(false)}
-            disabled={testingRefine || !canTestRefine}
-            className="no-drag cursor-pointer"
-          >
-            <Plug className="h-4 w-4" />
-            {testingRefine
-              ? t('settings.testingRefineConnection')
-              : t('settings.testRefineConnection')}
-          </Button>
-          <InlineFeedback status={refineTestStatus} testId="refine-test-status" />
-        </div>
-
-        <div className="mt-5 border-t pt-5">
-          <p className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5" />
-            {t('settings.llmRefineConfig')}
-          </p>
-          <ToggleRow
-            title={t('settings.llmRefineEnabled')}
-            desc={t('settings.llmRefineEnabledHelp')}
-            checked={normalizedRefine.enabled}
-            disabled={testingRefine}
-            onChange={(checked) => void handleFeatureToggle('refine', checked)}
-          />
-        </div>
-
-        <div className="mt-5 border-t pt-5">
-          <p className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <Languages className="h-3.5 w-3.5" />
-            {t('settings.translation.title')}
-          </p>
-
-          <div className="space-y-2">
-            <Label htmlFor="targetLanguage">{t('settings.translation.targetLanguage')}</Label>
-            <Select
-              value={config.translation.targetLanguage}
-              onValueChange={(targetLanguage) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  translation: { ...prev.translation, targetLanguage },
-                }))
-              }
-            >
-              <SelectTrigger id="targetLanguage" className="no-drag w-full cursor-pointer">
-                <SelectValue placeholder="English" />
-              </SelectTrigger>
-              <SelectContent>
-                {TARGET_LANGUAGES.map((lang) => (
-                  <SelectItem key={lang.value} value={lang.value}>
-                    {t(`settings.translation.languages.${lang.value}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="mt-4">
-            <ToggleRow
-              title={t('settings.translateOutput')}
-              desc={t('settings.translateOutputHelp')}
-              checked={normalizedRefine.translateOutput}
-              disabled={testingRefine}
-              onChange={(checked) => void handleFeatureToggle('translateOutput', checked)}
-            />
-          </div>
-
-          <div className="mt-4">
-            <ToggleRow
-              title={t('settings.translation.enable')}
-              desc={t('settings.translation.enableHelp')}
-              checked={config.translation.enabled}
-              disabled={testingRefine}
-              onChange={(checked) => void handleFeatureToggle('translation', checked)}
-            />
-          </div>
-        </div>
-      </SectionCard>
+        </SectionCard>
+      </>
     )
   },
 )

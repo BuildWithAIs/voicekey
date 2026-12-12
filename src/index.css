@@ -464,3 +464,26 @@ html.vk-theme-changing *::after {
     height: 0;
   }
 }
+
+/* Settings — keep the header in view while each group scrolls independently. */
+.vk-settings > [role='tabpanel'] {
+  @apply min-h-0 flex-1 space-y-7 overflow-auto px-4 py-6 outline-none min-[820px]:px-9 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring;
+  scrollbar-width: thin;
+}
+
+.vk-settings > [role='tabpanel'][data-state='inactive'] {
+  display: none;
+}
+
+.vk-settings :is([data-slot='button'], [data-slot='input'], [data-slot='select-trigger']) {
+  @apply text-[13px] shadow-none;
+}
+
+.vk-settings :is([data-slot='button'], [data-slot='select-trigger']):enabled {
+  cursor: pointer;
+}
+
+.vk-settings [data-slot='select-value'] {
+  display: block;
+  @apply truncate text-left;
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AudioLines, Square } from 'lucide-react'
 import { Button } from './ui/button'
 
 export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
@@ -16,6 +17,7 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
     cleanup.current = () => undefined
     setTesting(false)
     setLevel(0)
+    setMessage('')
   }, [])
 
   useEffect(() => {
@@ -91,22 +93,39 @@ export function MicrophoneTest({ deviceId }: { deviceId?: string }) {
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3">
-      <Button size="sm" variant="outline" onClick={() => (testing ? stop() : void start())}>
-        {t(testing ? 'settings.microphone.stopTest' : 'settings.microphone.test')}
-      </Button>
-      {testing ? (
-        <meter
-          min={0}
-          max={1}
-          value={level}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="min-w-0 flex-[1_1_200px]">
+        <div className="text-sm font-medium">{t('settings.microphone.level')}</div>
+        <p
+          className="mt-0.5 text-xs leading-relaxed text-muted-foreground wrap-anywhere"
+          role="status"
+        >
+          {message || t('settings.microphone.testHelp')}
+        </p>
+      </div>
+      <div className="ml-auto flex w-full items-center justify-end gap-4 min-[820px]:w-[52%] min-[820px]:max-w-[360px]">
+        <div
+          role="meter"
           aria-label={t('settings.microphone.level')}
-          className="h-3 w-28"
-        />
-      ) : null}
-      <span className="text-xs text-muted-foreground" role="status">
-        {message || t('settings.microphone.testHelp')}
-      </span>
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(level * 100)}
+          className="flex h-3 flex-1 gap-[3px]"
+        >
+          {Array.from({ length: 28 }, (_, index) => (
+            <span
+              key={index}
+              className={
+                index < level * 28 ? 'flex-1 rounded-sm bg-primary' : 'flex-1 rounded-sm bg-input'
+              }
+            />
+          ))}
+        </div>
+        <Button size="sm" variant="outline" onClick={() => (testing ? stop() : void start())}>
+          {testing ? <Square className="size-3.5" /> : <AudioLines className="size-4" />}
+          {t(testing ? 'settings.microphone.stopTest' : 'settings.microphone.test')}
+        </Button>
+      </div>
     </div>
   )
 }
