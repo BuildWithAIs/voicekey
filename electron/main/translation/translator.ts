@@ -125,7 +125,7 @@ export class Translator {
       await sendClipboardShortcut('paste')
       await delay(GUI_PASTE_SETTLE_DELAY_MS)
       console.log('[Translator] Translation completed successfully')
-      showOverlay({ status: 'success', message: t('hud.translated') }, 800)
+      showOverlay({ status: 'success', message: t('hud.translated') })
     } catch (error) {
       if (signal.aborted) return
       console.error('[Translator] Unexpected translation failure:', error)

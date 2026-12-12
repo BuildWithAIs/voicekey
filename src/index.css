@@ -392,13 +392,15 @@ html.vk-theme-changing *::after {
 }
 .hud-card[data-status='success'] {
   padding-right: 16px;
-  border-radius: 18px;
+  pointer-events: none;
 }
 .hud-result {
   min-width: 0;
 }
 .hud-result .hud-transcript {
-  max-height: 88px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @keyframes hud-enter {
   from {

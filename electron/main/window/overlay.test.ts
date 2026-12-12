@@ -65,23 +65,23 @@ describe('HUD feedback lifetime', () => {
     vi.useRealTimers()
   })
 
-  it('shows the final transcript without focusing and hides after its reading interval', () => {
+  it('shows the final transcript without focusing and hides after 800 ms', () => {
     const state = { status: 'success', transcript: '最终输入结果。' } as const
-    showOverlay(state, 1800)
+    showOverlay(state)
     overlayReady(sender)
     expect(windowMock.webContents.send).toHaveBeenCalledWith(
       IPC_CHANNELS.OVERLAY_UPDATE,
       expect.objectContaining(state),
     )
     expect(windowMock.showInactive).toHaveBeenCalledOnce()
-    vi.advanceTimersByTime(1799)
+    vi.advanceTimersByTime(799)
     expect(windowMock.hide).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expect(windowMock.hide).toHaveBeenCalledOnce()
   })
 
   it('does not let a previous success timer hide a new recording', () => {
-    showOverlay({ status: 'success' }, 1800)
+    showOverlay({ status: 'success' })
     overlayReady(sender)
     vi.advanceTimersByTime(500)
     showOverlay({ status: 'recording' })
@@ -99,7 +99,7 @@ describe('HUD feedback lifetime', () => {
   })
 
   it('cancels the automatic hide when explicitly dismissed', () => {
-    showOverlay({ status: 'success' }, 1800)
+    showOverlay({ status: 'success' })
     overlayReady(sender)
     hideOverlay()
     vi.advanceTimersByTime(2000)
@@ -107,7 +107,7 @@ describe('HUD feedback lifetime', () => {
   })
 
   it('does not let a destroyed window timer hide its replacement', () => {
-    showOverlay({ status: 'success' }, 1800)
+    showOverlay({ status: 'success' })
     overlayReady(sender)
     destroyOverlayWindow()
     showOverlay({ status: 'recording' })
@@ -172,12 +172,31 @@ describe('HUD feedback lifetime', () => {
     expect(windowMock.webContents.send).not.toHaveBeenCalled()
   })
 
-  it('protects reading time and resets mouse handling after hover and dismissal', () => {
-    showOverlay({ status: 'success', transcript: 'result' }, 1800)
+  it.each([{ transcript: 'result' }, { message: 'Translated' }])(
+    'never captures clicks or extends a success when the cursor crosses it (%o)',
+    (result) => {
+      showOverlay({ status: 'success', ...result })
+      overlayReady(sender)
+      const id = lastFrame().id
+      windowMock.setIgnoreMouseEvents.mockClear()
+      vi.advanceTimersByTime(490)
+      setOverlayHover(sender, id, true)
+      setOverlayHover(sender, id, false)
+      setOverlayHover(sender, id, true)
+      expect(windowMock.setIgnoreMouseEvents).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(309)
+      expect(windowMock.hide).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(windowMock.hide).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('protects error reading time and resets mouse handling after hover and dismissal', () => {
+    showErrorAndHide('Missing model')
     overlayReady(sender)
     const id = lastFrame().id
     setOverlayHover(sender, id, true)
-    vi.advanceTimersByTime(2500)
+    vi.advanceTimersByTime(4000)
     expect(windowMock.hide).not.toHaveBeenCalled()
     setOverlayHover(sender, id, false)
     vi.advanceTimersByTime(1000)
@@ -202,6 +221,10 @@ describe('HUD feedback lifetime', () => {
       expect(windowMock.setShape).not.toHaveBeenCalled()
       setOverlayBounds(sender, id, rect)
       expect(windowMock.setShape).toHaveBeenCalledWith([rect])
+      expect(windowMock.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false)
+      showOverlay({ status: 'success', transcript: 'result' })
+      setOverlayBounds(sender, lastFrame().id, rect)
+      expect(windowMock.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true)
     } finally {
       platform.mockRestore()
     }

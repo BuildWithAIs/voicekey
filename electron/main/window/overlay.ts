@@ -12,6 +12,7 @@ let hideDelay: number | undefined
 const OVERLAY_WIDTH = 448
 const OVERLAY_HEIGHT = 168
 const BOTTOM_MARGIN = 36
+const SUCCESS_DURATION_MS = 800
 
 function getOverlayPosition() {
   // Native Wayland does not expose global pointer coordinates.
@@ -106,7 +107,7 @@ export function showOverlay(state: OverlayState, delay?: number): void {
     win.setIgnoreMouseEvents(true, { forward: true })
   }
   frame = { ...state, id: ++nextId, startedAt: Date.now() }
-  hideDelay = delay
+  hideDelay = state.status === 'success' ? SUCCESS_DURATION_MS : delay
   present(win)
 }
 
@@ -194,12 +195,14 @@ export function setOverlayBounds(sender: WebContents, id: unknown, bounds: unkno
     return
   const win = getActiveOverlay()
   if (!win) return
-  win.setIgnoreMouseEvents(false)
   win.setShape([{ x, y, width, height }])
+  win.setIgnoreMouseEvents(frame?.status === 'success')
 }
 
 export function setOverlayHover(sender: WebContents, id: unknown, hovered: unknown): void {
-  if (!isCurrentOverlay(sender, id) || typeof hovered !== 'boolean') return
+  // A success can appear under a stationary pointer. Never capture it or restart the timer.
+  if (!isCurrentOverlay(sender, id) || typeof hovered !== 'boolean' || frame?.status === 'success')
+    return
   const win = getActiveOverlay()
   if (!win) return
   if (process.platform !== 'linux') win.setIgnoreMouseEvents(!hovered, { forward: true })

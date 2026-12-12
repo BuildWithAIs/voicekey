@@ -202,7 +202,7 @@ async function finalizeTranscription(sessionId: string, rawText: string): Promis
   await textInjector.injectText(finalText)
 
   if (!isSessionUsable(sessionId)) return
-  showOverlay({ status: 'success', transcript: finalText }, 1800)
+  showOverlay({ status: 'success', transcript: finalText })
   await clearSession(sessionId)
 }
 
