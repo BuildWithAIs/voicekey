@@ -52,6 +52,7 @@ export function UserDictionary({
         >
           <Input
             aria-label={t('dictionary.term')}
+            aria-describedby="dictionary-help"
             placeholder={t('dictionary.placeholder')}
             value={draft}
             disabled={disabled}

@@ -76,23 +76,38 @@ export default function DictionaryPage() {
     )
   }
 
-  const dictionaryInactive =
-    !config.asr.streamingEnabled &&
-    config.asr.classicModel !== 'qwen3-asr' &&
-    !config.llmRefine.enabled &&
-    !config.llmRefine.translateOutput
+  const localHotwords = config.asr.streamingEnabled || config.asr.classicModel === 'qwen3-asr'
+  const cloudEditing = config.llmRefine.enabled || config.llmRefine.translateOutput
 
   return (
     <div className="mx-auto max-w-[1040px] space-y-6 px-6 py-7 sm:px-8">
-      <h1 className="font-display text-[26px] font-bold tracking-tight">{t('dictionary.title')}</h1>
-      {dictionaryInactive && (
-        <p className="text-sm text-muted-foreground">
-          {t('dictionary.inactive')}{' '}
-          <a href="#/settings/text" className="font-medium text-primary hover:underline">
-            {t('dictionary.openSettings')}
-          </a>
-        </p>
-      )}
+      <header className="space-y-1.5">
+        <h1 className="font-display text-[26px] font-bold tracking-tight">
+          {t('dictionary.title')}
+        </h1>
+        <div
+          id="dictionary-help"
+          className="space-y-1 text-sm leading-relaxed text-secondary-foreground"
+        >
+          <p>
+            {t(
+              !localHotwords && cloudEditing
+                ? 'dictionary.legacyDescription'
+                : 'dictionary.description',
+            )}
+          </p>
+          {!localHotwords && !cloudEditing && (
+            <p className="[&_a]:font-medium [&_a]:text-accent-foreground [&_a:hover]:underline">
+              {t('dictionary.inactive')}{' '}
+              <span className="inline-block">
+                <a href="#/settings">{t('dictionary.openVoiceSettings')}</a>{' '}
+                {t('dictionary.alternative')}{' '}
+                <a href="#/settings/text">{t('dictionary.openSettings')}</a>
+              </span>
+            </p>
+          )}
+        </div>
+      </header>
 
       {saveFailed && (
         <p role="alert" className="text-sm text-destructive">

@@ -321,6 +321,7 @@ export const IPC_CHANNELS = {
   CHECK_FOR_UPDATES: 'update:check',
   GET_UPDATE_STATUS: 'update:get-status',
   OPEN_EXTERNAL: 'app:open-external',
+  OPEN_REPOSITORY: 'app:open-repository',
 
   CANCEL_SESSION: 'session:cancel',
 

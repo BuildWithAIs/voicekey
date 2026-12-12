@@ -37,7 +37,8 @@ Electron 预加载脚本目录，作为主进程与渲染进程之间的安全�
 - `getHostCapabilities()` - 读取本机逻辑核数与内存，以及是否达到实时识别建议配置。
 - `testRefineConnection(config)` - 文本润色连接校验。
 - `getHistory(request)` / `getHistorySummary()` / `clearHistory()` / `deleteHistoryItem(id)` - 分页查询、汇总及管理转录历史。
-- `checkForUpdates()` / `getUpdateStatus()` / `openExternal(url)` - 更新相关接口。
+- `checkForUpdates()` / `getUpdateStatus()` / `openExternal(url)` - 更新相关接口，仅打开本项目发布页。
+- `openRepository()` - 从设置窗口打开固定的 GitHub 项目主页，无 URL 参数。
 - `getLogTail(options)` / `openLogFolder()` / `log(entry)` - 日志相关接口。
 - `getLinuxIntegrationStatus()` / `installLinuxIntegration()` / `removeLinuxIntegration()` - 查询、安装/更新与移除受管理的 Omarchy/Hyprland 集成；主进程限制为设置窗口调用。
 

@@ -9,7 +9,7 @@
 应用主布局组件，提供：
 
 - **顶部拖拽区域** - macOS 窗口拖动支持（仅 macOS）
-- **左侧边栏** - 包含应用 Logo、导航菜单（Home, Settings, History, Dictionary）和主题切换
+- **左侧边栏** - 包含应用 Logo、导航菜单（Home, Settings, History, Dictionary）和主题切换。底部的 Star 按钮在悬停或键盘聚焦时提供动画反馈，点击后通过主进程在浏览器打开 Voice Key 仓库。
 - **右侧内容区** - 渲染当前路由对应的页面内容
 - **路由导航** - 基于 hash 路由的页面切换逻辑
 

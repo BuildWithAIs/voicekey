@@ -5,12 +5,13 @@ import type { UpdateInfo } from '../shared/types'
 
 const GITHUB_REPO_OWNER = 'BuildWithAIs'
 const GITHUB_REPO_NAME = 'voicekey'
+const REPOSITORY_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`
 
 export class UpdaterManager {
   private static lastUpdateInfo: UpdateInfo | null = null
 
   private static getDefaultReleaseUrl() {
-    return `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases`
+    return `${REPOSITORY_URL}/releases`
   }
 
   private static sanitizeReleaseUrl(url?: string) {
@@ -85,6 +86,10 @@ export class UpdaterManager {
 
   static getLastUpdateInfo() {
     return UpdaterManager.lastUpdateInfo
+  }
+
+  static openRepository(): Promise<void> {
+    return shell.openExternal(REPOSITORY_URL)
   }
 
   static openReleasePage(url?: string) {

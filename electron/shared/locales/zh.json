@@ -10,7 +10,10 @@
     "home": "首页",
     "settings": "设置",
     "history": "历史记录",
-    "dictionary": "用户词典"
+    "dictionary": "用户词典",
+    "starOnGitHub": "去 GitHub 点个 Star",
+    "openRepository": "在浏览器中打开 Voice Key 的 GitHub 仓库",
+    "repositoryFailed": "无法打开浏览器，请稍后重试。"
   },
   "common": {
     "retry": "重试",
@@ -408,13 +411,18 @@
   },
   "dictionary": {
     "title": "用户词典",
+    "description": "把容易听错的人名、产品名或专业术语加为热词，有助于提高听写准确率。",
+    "legacyDescription": "使用标准识别时，润色或语音翻译会参考这些热词，帮助纠正听错的人名、产品名和术语。",
+    "inactive": "标准识别当前未使用词典。",
+    "openVoiceSettings": "切换识别模型",
+    "alternative": "或",
+    "openSettings": "设置润色与翻译",
     "term": "词语或短语",
-    "placeholder": "输入人名、产品名或术语",
+    "placeholder": "如「沈知夏」或「Figma」",
     "add": "添加",
     "remove": "删除 {{term}}",
     "count": "词条 {{count}} / {{max}}",
     "invalid": "请填写单行词语，每条不超过 80 个字符，最多 200 条、共 8000 个字符。",
-    "inactive": "当前识别模式未使用词典。",
     "search": "搜索词条",
     "searchPlaceholder": "搜索词条",
     "results": "匹配 {{count}}",
@@ -425,7 +433,6 @@
     "saveFailed": "保存失败，请重试。",
     "loadFailed": "词典加载失败",
     "retry": "重试",
-    "openSettings": "设置润色或翻译",
     "listHeading": "我的词条"
   }
 }

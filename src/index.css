@@ -208,6 +208,50 @@ html.vk-theme-changing *::after {
   );
 }
 
+/* GitHub invitation in the sidebar. The fill indicates hover, not account state. */
+.vk-repo-glint {
+  opacity: 0;
+}
+.vk-repo-link:is(:hover, :focus-visible) .vk-repo-star {
+  fill: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vk-repo-link:is(:hover, :focus-visible) .vk-repo-star {
+    animation: vk-star-pop 480ms ease-out;
+  }
+  .vk-repo-link:is(:hover, :focus-visible) .vk-repo-glint {
+    animation: vk-star-glint 460ms 95ms ease-out;
+  }
+  .vk-repo-link:is(:hover, :focus-visible) .vk-repo-glint:last-child {
+    animation-delay: 175ms;
+  }
+  @keyframes vk-star-pop {
+    0% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(1.28) rotate(-15deg);
+    }
+    70% {
+      transform: scale(0.95) rotate(6deg);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes vk-star-glint {
+    0%,
+    100% {
+      opacity: 0;
+      transform: scale(0.25);
+    }
+    45% {
+      opacity: 1;
+      transform: scale(1.1) rotate(45deg);
+    }
+  }
+}
+
 /* 自定义滚动条 */
 .vk-scroll {
   scrollbar-width: thin;

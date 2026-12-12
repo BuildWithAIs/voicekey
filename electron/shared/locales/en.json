@@ -10,7 +10,10 @@
     "home": "Home",
     "settings": "Settings",
     "history": "History",
-    "dictionary": "User dictionary"
+    "dictionary": "User dictionary",
+    "starOnGitHub": "Star on GitHub",
+    "openRepository": "Open the Voice Key repository in your browser",
+    "repositoryFailed": "Could not open your browser. Try again."
   },
   "common": {
     "retry": "Retry",
@@ -408,13 +411,18 @@
   },
   "dictionary": {
     "title": "User dictionary",
+    "description": "Add names and technical terms as hotwords to improve dictation accuracy.",
+    "legacyDescription": "With Standard recognition, refinement or dictation translation uses your hotwords to correct names and technical terms.",
+    "inactive": "Standard isn’t using your dictionary.",
+    "openVoiceSettings": "Change model",
+    "alternative": "or",
+    "openSettings": "Set up writing tools",
     "term": "Word or phrase",
-    "placeholder": "Enter a name, product or term",
+    "placeholder": "e.g. Siobhán or Figma",
     "add": "Add",
     "remove": "Remove {{term}}",
     "count": "Entries {{count}} / {{max}}",
     "invalid": "Use single-line entries: up to 80 characters each, 200 entries and 8000 characters in total.",
-    "inactive": "Your current speech settings do not use the dictionary.",
     "search": "Search dictionary",
     "searchPlaceholder": "Search entries",
     "results": "Matches {{count}}",
@@ -425,7 +433,6 @@
     "saveFailed": "Couldn’t save. Try again.",
     "loadFailed": "Could not load your dictionary",
     "retry": "Retry",
-    "openSettings": "Set up editing or translation",
     "listHeading": "My entries"
   }
 }

@@ -140,10 +140,11 @@ const electronAPI = {
   deleteHistoryItem: (id: string): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.HISTORY_DELETE, id),
 
-  // Updates
+  // Updates & project links
   checkForUpdates: (): Promise<UpdateInfo> => ipcRenderer.invoke(IPC_CHANNELS.CHECK_FOR_UPDATES),
   getUpdateStatus: (): Promise<UpdateInfo | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.GET_UPDATE_STATUS),
+  openRepository: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.OPEN_REPOSITORY),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.OPEN_EXTERNAL, url),
 
   // Logs

@@ -1,6 +1,18 @@
 import { ReactNode } from 'react'
-import { Home, Settings, History, Sun, Moon, BookOpen } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  History,
+  Home,
+  Moon,
+  Settings,
+  Sparkle,
+  Star,
+  Sun,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/lib/useTheme'
 
@@ -32,6 +44,14 @@ export default function MainLayout({ children, currentRoute }: MainLayoutProps) 
     window.location.hash = path
   }
   const isMac = window.electronAPI.platform === 'darwin'
+
+  async function openRepository() {
+    try {
+      await window.electronAPI.openRepository()
+    } catch {
+      toast.error(t('nav.repositoryFailed'))
+    }
+  }
 
   const navItems = [
     { path: '/home', label: t('nav.home'), icon: Home },
@@ -86,6 +106,22 @@ export default function MainLayout({ children, currentRoute }: MainLayoutProps) 
           </nav>
 
           <div className="flex-1" />
+
+          <Button
+            type="button"
+            variant="ghost"
+            title={t('nav.openRepository')}
+            className="vk-repo-link no-drag mt-3 cursor-pointer justify-start gap-3 rounded-[10px] text-[13px] text-sidebar-foreground/75"
+            onClick={openRepository}
+          >
+            <span className="relative text-primary" aria-hidden="true">
+              <Star className="vk-repo-star size-[18px]" />
+              <Sparkle className="vk-repo-glint absolute -right-1.5 -top-1 size-2 fill-current" />
+              <Sparkle className="vk-repo-glint absolute -bottom-0.5 -left-1 size-1.5 fill-current" />
+            </span>
+            {t('nav.starOnGitHub')}
+            <ArrowUpRight className="ml-auto size-3.5 opacity-70" aria-hidden="true" />
+          </Button>
 
           <div className="mt-3 flex px-2">
             <div className="no-drag flex items-center gap-0.5 rounded-full border bg-secondary p-0.5">
