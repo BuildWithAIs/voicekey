@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.1](https://github.com/BuildWithAIs/voicekey/compare/v0.4.0...v0.4.1) (2026-12-13)
+
+### Features
+
+- **desktop:** paste the last dictation and improve input recovery ([4464c30](https://github.com/BuildWithAIs/voicekey/commit/4464c3044cfa88154262b44afe1a90760a33c059))
+
 ## [0.4.0](https://github.com/BuildWithAIs/voicekey/compare/v0.3.5...v0.4.0) (2026-12-12)
 
 ### Features
